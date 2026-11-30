@@ -83,7 +83,7 @@ function shell() {
 #rdr .rib{width:40px;height:40px;border-radius:20px;display:grid;place-items:center;background:var(--rui)}#rdr .rib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #rdr .rib.on svg{fill:currentColor}
 #rdr .rttl{flex:1;min-width:0;text-align:center;font-size:13px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#rdr .rview{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:pan-y pinch-zoom}#rdr .rview .epub-container{will-change:transform}#rdr .redge{position:absolute;top:0;bottom:0;width:11%;z-index:3;border:0;background:transparent;padding:0;-webkit-tap-highlight-color:transparent;touch-action:pan-y}#rdr .redge.prev{left:0}#rdr .redge.next{right:0}#rdr.scrolled .redge{display:none}
+#rdr .rview{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:pan-y pinch-zoom}#rdr .rview .epub-container{will-change:transform;-webkit-backface-visibility:hidden;backface-visibility:hidden}#rdr .redge{position:absolute;top:0;bottom:0;width:11%;z-index:3;border:0;background:transparent;padding:0;-webkit-tap-highlight-color:transparent;touch-action:pan-y}#rdr .redge.prev{left:0}#rdr .redge.next{right:0}#rdr.scrolled .redge{display:none}
 #rdr .rprog{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:12px;opacity:.85;text-align:center}
 #rdr .rprog input{width:100%;accent-color:#c6613f}
 #rdr .rstat{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:30px;font-size:15px;line-height:1.5}
@@ -182,13 +182,15 @@ async function open(b, ctx) {
     const s = $('#r-stat'); if (s) s.insertAdjacentHTML('beforeend', `<div style="margin-top:14px">${X.link(B) ? `<a class="rbtn y" style="text-decoration:none;display:inline-block" href="${esc(X.link(B))}" target="_blank" rel="noopener">Open in Drive</a>` : ''}</div>`);
   }
 }
-let swiped = 0, turning = false;
+let swiped = 0, tapped = 0, turning = false;
 function markOn(btn) { const p = btn.parentElement; p.querySelectorAll('.on').forEach(x => x.classList.remove('on')); btn.classList.add('on'); }
 function stage() { return el.querySelector('#r-view .epub-container') || el.querySelector('#r-view'); }
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 /* Turn a page with a Kindle / Apple Books style slide. from = how far the finger already dragged (px). */
+let queued = 0;
+const frame = () => new Promise(r => requestAnimationFrame(() => r()));
 async function turn(dir, from) {
-  if (!rend || turning) return; if (sel) closeSel();
+  if (!rend) return; if (turning) { queued = dir; return; } if (sel) closeSel();
   const go = () => dir > 0 ? rend.next() : rend.prev();
   if (S.flow !== 'paginated' || S.anim === 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches) { snap(); return go(); }
   turning = true; const st = stage(), w = st.clientWidth || innerWidth;
@@ -197,15 +199,16 @@ async function turn(dir, from) {
       st.style.transition = 'opacity .14s ease'; st.style.opacity = '0'; await wait(140); await go();
       st.style.opacity = '0'; await wait(16); st.style.transition = 'opacity .2s ease'; st.style.opacity = '1'; await wait(200);
     } else {
-      const left = Math.max(120, 260 * (1 - Math.abs(from || 0) / w));
-      st.style.transition = `transform ${left}ms ${EASE}, opacity ${left}ms ease`; st.style.transform = `translateX(${-dir * w}px)`; st.style.opacity = '.4'; await wait(left);
-      st.style.transition = 'none'; st.style.opacity = '0'; await go();
-      st.style.transform = `translateX(${dir * w * 0.35}px)`; void st.offsetWidth;
-      st.style.transition = `transform 240ms ${EASE}, opacity 200ms ease`; st.style.transform = 'translateX(0)'; st.style.opacity = '1'; await wait(240);
+      /* Apple Books slide: the page leaves, the next one is drawn off-screen, then slides in. No fading, so nothing flashes. */
+      const out = Math.max(110, 200 * (1 - Math.abs(from || 0) / w));
+      st.style.transition = `transform ${out}ms ${EASE}`; st.style.transform = `translate3d(${-dir * w}px,0,0)`; await wait(out);
+      st.style.transition = 'none'; st.style.visibility = 'hidden'; await go(); await frame(); await frame();
+      st.style.transform = `translate3d(${dir * w}px,0,0)`; void st.offsetWidth; st.style.visibility = '';
+      st.style.transition = `transform 230ms ${EASE}`; st.style.transform = 'translate3d(0,0,0)'; await wait(230);
     }
-  } finally { snap(); turning = false; }
+  } finally { snap(); turning = false; if (queued) { const q = queued; queued = 0; turn(q); } }
 }
-function snap() { const st = stage(); if (!st) return; st.style.transition = ''; st.style.transform = ''; st.style.opacity = ''; }
+function snap() { const st = stage(); if (!st) return; st.style.transition = ''; st.style.transform = ''; st.style.opacity = ''; st.style.visibility = ''; }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 /* Remove anything executable from a book's pages (scripts, on… handlers, javascript: links) before they are shown. */
 function cleanBook(b) {
@@ -236,27 +239,32 @@ function makeRendition() {
   edgeZones(); el.classList.toggle('scrolled', S.flow === 'scrolled');
   paint();
   rend.on('relocated', loc => { curLoc = loc; place(); queueSave(); if (speaking) speakPage(); const now = Date.now(), dt = (now - turnAt) / 1000; turnAt = now; if (dt > 4 && dt < 240 && S.flow === 'paginated') { S.spp = Math.round(S.spp * 0.85 + dt * 0.15); saveS(); } lastAct = now; });
-  rend.on('selected', (cfi, contents) => { const t = contents.window.getSelection().toString().trim(); if (!t) return; sel = { cfi, text: t, contents }; selBar(); lastAct = Date.now(); });
-  rend.on('click', e => { lastAct = Date.now(); if (Date.now() - swiped < 500) return; if (sel && !e.view.getSelection().toString()) { closeSel(); } else if (!e.view.getSelection().toString()) tapZone(e); });
+  rend.on('selected', (cfi, contents) => { const t = contents.window.getSelection().toString().trim(); if (!t) return; const again = sel && el.querySelector('.rsel'); sel = { cfi, text: t, contents }; if (again) placeSel(); else selBar(); lastAct = Date.now(); });
+  rend.on('click', e => { lastAct = Date.now(); if (Date.now() - swiped < 500 || Date.now() - tapped < 700) return; if (sel && !e.view.getSelection().toString()) { closeSel(); } else if (!e.view.getSelection().toString()) tapZone(e); });
   rend.on('keyup', onKey);
   rend.hooks.content.register(c => {
     try { const l = c.document.createElement('link'); l.rel = 'stylesheet'; l.href = FONTCSS; c.document.head.appendChild(l); } catch (e) {}
     const d = c.document; let t0 = null;
     if (S.flow === 'paginated') d.documentElement.style.touchAction = 'pan-y pinch-zoom';
-    d.addEventListener('touchstart', e => { lastAct = Date.now(); const t = e.touches[0]; t0 = e.touches.length === 1 && !turning ? { x: t.clientX, y: t.clientY, at: Date.now(), drag: false } : null; }, { passive: true });
+    d.addEventListener('touchstart', e => { lastAct = Date.now(); const t = e.touches[0]; t0 = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, at: Date.now(), drag: false } : null; }, { passive: true });
     d.addEventListener('touchmove', e => {
       if (!t0 || S.flow !== 'paginated' || e.touches.length !== 1) return; const t = e.touches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y;
       if (!t0.drag) { if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.2 || String(c.window.getSelection() || '').trim()) return; t0.drag = true; }
-      if (S.anim === 'slide') { const st = stage(); st.style.transition = 'none'; st.style.transform = `translateX(${dx * 0.9}px)`; }
+      if (S.anim === 'slide') { const st = stage(); st.style.transition = 'none'; st.style.transform = `translate3d(${dx * 0.9}px,0,0)`; }
     }, { passive: true });
     const end = e => {
-      if (!t0 || S.flow !== 'paginated') { t0 = null; return; } const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y, dt = Date.now() - t0.at, drag = t0.drag; t0 = null;
-      if (!drag && String(c.window.getSelection() || '').trim()) return;
+      if (!t0) return; const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y, dt = Date.now() - t0.at, drag = t0.drag; t0 = null;
+      const hasSel = !!String(c.window.getSelection() || '').trim();
+      if (e.type === 'touchend' && !drag && !hasSel && Math.abs(dx) < 12 && Math.abs(dy) < 12 && dt < 400 && !(e.target.closest && e.target.closest('a[href]'))) {
+        tapped = Date.now(); lastAct = tapped; if (sel) { closeSel(); return; } tapZone({ clientX: t.clientX, clientY: t.clientY, view: c.window }); return;
+      }
+      if (S.flow !== 'paginated') return;
+      if (!drag && hasSel) return;
       const w = stage().clientWidth || innerWidth, fast = dt < 300 && Math.abs(dx) > 30;
       if (drag || (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3)) {
         swiped = Date.now();
         if (Math.abs(dx) > w * 0.18 || fast) turn(dx < 0 ? 1 : -1, dx);
-        else { const st = stage(); st.style.transition = `transform 200ms ${EASE}`; st.style.transform = 'translateX(0)'; setTimeout(snap, 220); }
+        else { const st = stage(); st.style.transition = `transform 200ms ${EASE}`; st.style.transform = 'translate3d(0,0,0)'; setTimeout(snap, 220); }
       }
     };
     d.addEventListener('touchend', end, { passive: true }); d.addEventListener('touchcancel', end, { passive: true });
@@ -447,6 +455,24 @@ function selBar() {
   const last = COLS[S.hlc] ? S.hlc : 'y';
   el.insertAdjacentHTML('beforeend', `<div class="rsel" role="menu">
   <div class="rsrow"><button data-r="hlpick" aria-expanded="false"><span class="sw" style="width:14px;height:14px;background:${COLS[last][1]}"></span>Highlight <span class="caret">▼</span></button><button data-r="addnote">Note</button><button data-r="copy">Copy</button><button data-r="ask">Ask Claude</button><button data-r="selmore" aria-label="More options" aria-expanded="false">•••</button></div></div>`);
+  placeSel();
+}
+/* Put the menu next to the selected words, like Apple Books: under them (iPhone's own Copy menu sits above), above them if there is no room. */
+function placeSel() {
+  const box = el.querySelector('.rsel'); if (!box || !sel) return;
+  let r = null;
+  try {
+    if (pdf) { const s = getSelection(); if (s.rangeCount) r = s.getRangeAt(0).getBoundingClientRect(); }
+    else { const w = sel.contents.window, s = w.getSelection(); if (s.rangeCount) { const a = s.getRangeAt(0).getBoundingClientRect(), f = w.frameElement.getBoundingClientRect(); r = { top: f.top + a.top, bottom: f.top + a.bottom, left: f.left + a.left, right: f.left + a.right }; } }
+  } catch (e) {}
+  const eb = el.getBoundingClientRect();
+  if (!r || (r.bottom - r.top) <= 0) { box.style.top = '62px'; box.style.left = '50%'; return; }
+  const h = box.offsetHeight || 44, bw = box.offsetWidth || 300, gap = 14, botLimit = eb.bottom - 70;
+  let top = r.bottom - eb.top + gap + 22;
+  if (eb.top + top + h > botLimit) top = r.top - eb.top - h - gap - 46;
+  top = Math.max(56, Math.min(top, botLimit - eb.top - h));
+  const mid = (r.left + r.right) / 2 - eb.left, half = Math.min(bw, eb.width - 16) / 2;
+  box.style.top = top + 'px'; box.style.left = Math.max(8 + half, Math.min(eb.width - 8 - half, mid)) + 'px';
 }
 function selRow(kind) {
   const box = el.querySelector('.rsel'); if (!box) return;
@@ -457,7 +483,7 @@ function selRow(kind) {
     ? Object.entries(COLS).map(([k, c]) => `<button data-r="hl" data-v="${k}" aria-label="Highlight ${c[0]}"><span class="sw" style="background:${c[1]}"></span></button>`).join('') + '<button data-r="ul">Underline</button>'
     : '<button data-r="cite">Copy with source</button><button data-r="lookup">Look up</button><button data-r="translate">Translate</button><button data-r="tonotes">Send to Notes</button><button data-r="findsel">Search</button>';
   box.insertAdjacentHTML('beforeend', `<div class="rsrow" data-k="${kind}">${html}</div>`);
-  const b = box.querySelector(kind === 'hl' ? '[data-r="hlpick"]' : '[data-r="selmore"]'); b.setAttribute('aria-expanded', 'true'); b.classList.add('on');
+  const b = box.querySelector(kind === 'hl' ? '[data-r="hlpick"]' : '[data-r="selmore"]'); b.setAttribute('aria-expanded', 'true'); b.classList.add('on'); placeSel();
 }
 function closeSel() { el.querySelectorAll('.rsel').forEach(x => x.remove()); try { sel && sel.contents.window.getSelection().removeAllRanges(); } catch (e) {} sel = null; }
 function addMark(kind, colour, style, extra) {

@@ -226,18 +226,18 @@ input[type=time]{background:var(--card);border:1px solid var(--line);border-radi
 .nsearch input{border:0;background:none;padding:0;min-height:50px;font-size:17px}
 .nsearch input:focus{outline:none}
 .pane.noting{background:var(--card)}
-.ned{min-height:100%;display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 18px 0}
+.ned{min-height:100%;display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 10px 0}
 .ntop{display:flex;align-items:center;gap:10px;position:sticky;top:calc(8px + env(safe-area-inset-top,0px));z-index:4}
 .cgroup{display:flex;background:var(--card);border-radius:99px;box-shadow:0 2px 10px rgba(0,0,0,.08);height:44px}
 .cgroup button{border:0;background:none;width:50px;font-size:17px;font-weight:700;letter-spacing:1px;display:grid;place-items:center;color:var(--ink)}
 .cgroup svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8}
 .nmore{padding:14px;margin-top:10px}
-.ned .ed{flex:1;min-height:60vh;padding:14px 4px 24px 26px;font-size:17px;line-height:1.5;color:var(--ink)}
+.ned .ed{flex:1;min-height:60vh;padding:12px 8px 24px 14px;font-size:17px;line-height:1.5;color:var(--ink)}
 .ed h1{font-size:30px;font-weight:700;line-height:1.15;margin:.3em 0 .4em;letter-spacing:-.01em}
 .ed h2{font-size:22px;font-weight:700;margin:.9em 0 .3em}
 .ed h3{font-size:18px;font-weight:600;margin:.8em 0 .2em}
 .ed h1,.ed h2,.ed h3{position:relative}
-.ed h1::before,.ed h2::before,.ed h3::before{content:"›";position:absolute;left:-22px;top:50%;transform:translateY(-50%) rotate(90deg);color:var(--acc);font-weight:600;font-size:20px;opacity:0;transition:opacity .2s,transform .2s;width:18px;text-align:center}
+.ed h1::before,.ed h2::before,.ed h3::before{content:"›";position:absolute;left:-15px;top:50%;transform:translateY(-50%) rotate(90deg);color:var(--acc);font-weight:600;font-size:20px;opacity:0;transition:opacity .2s,transform .2s;width:14px;text-align:center}
 .ed h1:hover::before,.ed h2:hover::before,.ed h3:hover::before,.ed [data-collapsed="1"]::before{opacity:1}
 .ed [data-collapsed="1"]::before{transform:translateY(-50%) rotate(0)}
 .ed .hid{display:none}
@@ -285,7 +285,11 @@ input[type=time]{background:var(--card);border:1px solid var(--line);border-radi
 .pane.noting{overscroll-behavior:contain}
 html.editing,html.editing body{overscroll-behavior:none}
 @media(max-width:1100px){.pane.noting{top:var(--vvt,0px);bottom:auto;height:var(--vvh,100%);--kb:0px}}
-.kbopen .ndock{bottom:calc(var(--kb,0px) + 8px)}
+.kbopen .ndock,html.edfocus .ndock{bottom:8px}
+html.editing .cfab{display:none!important}
+html.editing,html.editing body{background:var(--card)}
+@media(max-width:1100px){.pane.noting{box-shadow:0 400px 0 0 var(--card)}}
+.ntop::before{content:"";position:absolute;left:-14px;right:-14px;top:calc(-20px - env(safe-area-inset-top,0px));bottom:-14px;background:linear-gradient(var(--card) 62%,color-mix(in srgb,var(--card) 0%,transparent));z-index:-1;pointer-events:none}
 .circ.saving{opacity:.55;pointer-events:none}
 .nb{margin-top:12px;background:var(--card);border-radius:16px;padding:14px 16px}
 .nb-h{display:flex;gap:10px;align-items:baseline;justify-content:space-between}.nb-h b{font-size:13px;color:var(--mut);font-weight:600}.nb-h a{color:var(--acc);font-weight:600;text-decoration:none;font-size:14px;white-space:nowrap}
@@ -457,10 +461,13 @@ async function post(body){
  let r;try{r=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...body,token:cfg.token})})}catch(e){throw new Error(navigator.onLine?'Google could not be reached.':'You are offline. Changes are kept and will sync later.')}
  let j;try{j=await r.json()}catch(e){throw new Error('The script did not answer properly.')}
  if(!j.ok)throw new Error(j.error||'Unknown error from the script');return j}
-const persist=()=>{ls.set('hq-data',D);ls.set('hq-dirty',[...dirty]);ls.set('hq-dirtynotes',[...dirtyNotes]);ls.set('hq-notes',BODY)};
+let persistT=0;
+const persist=()=>{clearTimeout(persistT);persistT=0;ls.set('hq-data',D);ls.set('hq-dirty',[...dirty]);ls.set('hq-dirtynotes',[...dirtyNotes]);ls.set('hq-notes',BODY)};
+/* Writing every note to the phone's storage takes a moment, so while typing it waits for a pause. */
+const persistSoon=()=>{clearTimeout(persistT);persistT=setTimeout(persist,1200)};
 let flushT;
 function touch(tab){dirty.add(tab);persist();if(!live())return;clearTimeout(flushT);flushT=setTimeout(flush,700)}
-function touchNote(id){dirtyNotes.add(id);persist();if(!live())return;clearTimeout(flushT);flushT=setTimeout(flush,1500)}
+function touchNote(id){dirtyNotes.add(id);persistSoon();if(!live())return;clearTimeout(flushT);flushT=setTimeout(flush,1500)}
 let flushing=false;
 async function flush(){
  if(!live()||flushing||(!dirty.size&&!dirtyNotes.size))return;flushing=true;syncState={s:'saving'};showSync();
@@ -492,7 +499,8 @@ const view=$('#view'),pane=$('#pane'),toast=$('#toast');
 let tt;const say=m=>{toast.textContent=m;toast.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>toast.classList.remove('show'),3400)};
 const buzz=()=>{try{navigator.vibrate&&navigator.vibrate(12)}catch(e){}};
 const openPane=h=>{pane.classList.remove('noting');pane.innerHTML=h;pane.classList.add('open');pane.scrollTop=0;pane.onscroll=null};
-const closePane=()=>{pane.classList.remove('open');pane.classList.remove('noting');if(window.__rec)window.__rec.stop()};
+let edPending=null;
+const closePane=()=>{if(edPending)edPending();edPending=null;document.documentElement.classList.remove('edfocus');pane.classList.remove('open');pane.classList.remove('noting');if(window.__rec)window.__rec.stop()};
 const back='<button class="btn link back" data-a="close">‹ Back</button>';
 const grp=(rows,empty)=>`<div class="group">${rows.length?rows.join(''):`<div class="empty">${empty}</div>`}</div>`;
 const maps=loc=>`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(loc)}`;
@@ -854,10 +862,14 @@ async function notePane(n){
  if(hadBody&&live()&&/^(md|cs)-/.test(n.id)&&!dirtyNotes.has(n.id))api({action:'note',id:n.id}).then(j=>{if(j.html&&j.html!==BODY[n.id]&&!dirtyNotes.has(n.id)&&$('#ed')===ed&&document.activeElement!==ed){BODY[n.id]=j.html;persist();ed.innerHTML=j.html;applyCollapse(ed);driveImgs(ed)}}).catch(()=>{});
  const fillSecs=()=>{const box=$('#nsecs');if(!box)return;const hs=sections(ed);box.innerHTML=hs.map(h=>`<button class="chip" data-h="${h.dataset.h}">${esc(plain(h.innerHTML).slice(0,40))}</button>`).join('')||'<span class="meta">Add a Title, Heading or Subheading to make sections.</span>'};
  const changed=()=>{BODY[n.id]=edHTML(ed);const first=ed.querySelector('h1,h2,h3,p,li,div');n.title=(plain(first?first.innerHTML:ed.innerHTML)||plain(ed.innerHTML)).slice(0,80)||'New Note';n.text=plain(ed.innerHTML).slice(0,4000);n.refs=parseRefs(n.title+'\n'+plain(ed.innerHTML)).join(' ');n.date=TODAY;n.tags=tagsOf(plain(ed.innerHTML)).join(' ');n.people=[...new Set([...ed.querySelectorAll('a.ment')].map(a=>a.dataset.p))].join(' ');n.links=[...new Set([...ed.querySelectorAll('a.nlink')].map(a=>a.dataset.note))].join(' ');n.hasCheck=ed.querySelector('ul.check')?'1':'';n.hasAtt=ed.querySelector('img,.att,.aud')?'1':'';touchNote(n.id)};
- ed.oninput=()=>{changed();if(!$('#fmt').hidden){$('#fmt').hidden=true}keepCaret()};
+ let edT=0;const later=()=>{clearTimeout(edT);edT=setTimeout(()=>{edT=0;changed()},600)};
+ edPending=()=>{if(edT){clearTimeout(edT);edT=0;changed()}if(persistT)persist()};
+ ed.oninput=()=>{later();const f=$('#fmt');if(!f.hidden)f.hidden=true;requestAnimationFrame(keepCaret)};
+ ed.addEventListener('focus',()=>document.documentElement.classList.add('edfocus'));
+ ed.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==ed)document.documentElement.classList.remove('edfocus')},250));
  ed.addEventListener('keydown',()=>{const f=$('#fmt');if(f&&!f.hidden)f.hidden=true});
  const dockEl=pane.querySelector('.ndock');
- const keepCaret=()=>{try{const s=getSelection();if(!s.rangeCount)return;const r=s.getRangeAt(0).getClientRects()[0]||(s.anchorNode&&s.anchorNode.nodeType===1?s.anchorNode.getBoundingClientRect():null);if(!r)return;const top=dockEl.getBoundingClientRect().top;if(r.bottom>top-12)pane.scrollBy({top:r.bottom-top+40,behavior:'smooth'})}catch(x){}};
+ const keepCaret=()=>{try{const s=getSelection();if(!s.rangeCount)return;const r=s.getRangeAt(0).getClientRects()[0]||(s.anchorNode&&s.anchorNode.nodeType===1?s.anchorNode.getBoundingClientRect():null);if(!r)return;const top=dockEl.getBoundingClientRect().top;if(r.bottom>top-12)pane.scrollBy({top:r.bottom-top+40})}catch(x){}};
  try{new ResizeObserver(()=>{ed.style.paddingBottom=(dockEl.offsetHeight+30)+'px'}).observe(dockEl)}catch(x){ed.style.paddingBottom='120px'}
  ed.onclick=e=>{const li=e.target.closest('ul.check>li');if(li&&e.offsetX<30){li.classList.toggle('on');changed();return}
   const hd=e.target.closest('h1,h2,h3');if(hd&&hd.parentNode===ed&&e.offsetX<0){hd.dataset.collapsed=hd.dataset.collapsed==='1'?'':'1';applyCollapse(ed);changed();return}
@@ -872,7 +884,7 @@ async function notePane(n){
   if(e.target.closest('[data-a=nmd]'))copyOut(toMd(ed),'Markdown');if(e.target.closest('[data-a=ntxt]'))copyOut(ed.innerText,'Text')});
  pane.querySelector('[data-a=nmore]').addEventListener('click',()=>{const m=$('#nmore');m.hidden=!m.hidden;if(!m.hidden)fillSecs()});
  pane.querySelector('[data-a=nshare]').addEventListener('click',async()=>{const text=ed.innerText;if(navigator.share){try{await navigator.share({title:n.title,text});return}catch(x){if(x.name==='AbortError')return}}copyOut(text,'Note')});
- pane.querySelector('[data-a=ndone]').addEventListener('click',async e=>{const btn=e.currentTarget;ed.blur();$('#fmt').hidden=true;$('#colors').hidden=true;$('#seclist').hidden=true;getSelection().removeAllRanges();
+ pane.querySelector('[data-a=ndone]').addEventListener('click',async e=>{const btn=e.currentTarget;clearTimeout(edT);edT=0;ed.blur();$('#fmt').hidden=true;$('#colors').hidden=true;$('#seclist').hidden=true;getSelection().removeAllRanges();
   if(edHTML(ed)!==BODY[n.id])changed();
   const done=m=>{closePane();if(UI.view==='notes')notes();say(m)};
   if(!live()){done('Saved on this device.');return}
@@ -933,7 +945,11 @@ const vv=window.visualViewport;
 let vvLast='',vvLoop=0;
 const kb=()=>{if(!vv)return;const h=Math.max(0,Math.round(innerHeight-vv.height-vv.offsetTop)),key=h+'|'+Math.round(vv.height)+'|'+Math.round(vv.offsetTop);if(key===vvLast)return;vvLast=key;const r=document.documentElement.style;r.setProperty('--kb',h+'px');r.setProperty('--vvh',Math.round(vv.height)+'px');r.setProperty('--vvt',Math.round(vv.offsetTop)+'px');document.documentElement.classList.toggle('kbopen',h>80)};
 /* iPhone reports keyboard and scroll moves late, so while a note is open HQ checks the visible screen every frame. */
-const followVV=()=>{if(!vv||vvLoop)return;document.documentElement.classList.add('editing');const tick=()=>{if(!pane.classList.contains('noting')){vvLoop=0;document.documentElement.classList.remove('editing');return}kb();vvLoop=requestAnimationFrame(tick)};vvLoop=requestAnimationFrame(tick)};
+let lockY=0;
+const lockPage=on=>{const b=document.body.style;if(on){lockY=scrollY;b.position='fixed';b.top=-lockY+'px';b.left='0';b.right='0'}else if(b.position==='fixed'){b.position='';b.top='';b.left='';b.right='';scrollTo(0,lockY)}};
+const followVV=()=>{if(!vv||vvLoop)return;document.documentElement.classList.add('editing');if(innerWidth<=1100)lockPage(true);const tick=()=>{if(!pane.classList.contains('noting')){vvLoop=0;document.documentElement.classList.remove('editing','edfocus');lockPage(false);return}kb();vvLoop=requestAnimationFrame(tick)};vvLoop=requestAnimationFrame(tick)};
+addEventListener('pagehide',()=>{if(edPending)edPending();else if(persistT)persist()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(edPending&&pane.classList.contains('noting'))edPending();else if(persistT)persist()}});
 if(vv){vv.addEventListener('resize',kb);vv.addEventListener('scroll',kb);kb()}
 function backlinks(n){const from=noteRows().filter(x=>x.id!==n.id&&(x.links||'').split(' ').includes(n.id));return from.length?`<div class="field"><label>Linked from</label><div class="chips" style="flex-wrap:wrap">${from.map(x=>`<button class="chip" data-bl="${esc(x.id)}">${esc(x.title)}</button>`).join('')}</div></div>`:''}
 function openPicker(kind,n,ed,changed){const pk=$('#picker'),q=$('#pick-q'),l=$('#pick-l');

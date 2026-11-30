@@ -25,6 +25,8 @@ Personal daily app for Timothy (Executive Pastor, GPKdI BCC; director of PT Citr
 ## Notes = Apple Notes, newest release wins
 Built so far (iOS 15–27): nested folders, Pinned, Recently Deleted, date groups, #tags, Smart Folders (#tag, @person, is:checklist, is:attachment, is:pinned, edited:Nd), links between notes + backlinks, @mentions linked to People, Title/Heading/Subheading/Body/Monostyled, B/I/U/S, highlights + text colours, bullet/dash/numbered/checklist, indent, quote, tables, divider lines, section links, collapsible headings, Markdown copy/paste, photos/scan/files, audio recording + transcript, dictation.
 Not built: locked notes, Math Notes, sketching, shared notes, Quick Note.
+Editor speed (30 Nov 2026): typing only marks the note; title/tags/refs and the save to this device run after a 0.6 s pause (`later`/`edPending`, flushed on Back, Done, app hidden). Never call `persist()` per keystroke — it writes every note to localStorage. While a note is open on a phone the page underneath is locked (`lockPage`), the Claude button is hidden and the dock drops the home-bar gap when the keyboard is up (`edfocus`).
+Reader (30 Nov 2026): page turns slide out, draw the next page hidden, slide in (no fading); taps are read on touchend inside the book frame (`tapped`) and a tap during a turn is queued; the selection menu is placed by the selected words (`placeSel`).
 A monthly scheduled task checks Apple's latest Notes features and adds small missing ones; anything big goes to Timothy as a proposal first.
 
 ## Library sorting (bridge script)
