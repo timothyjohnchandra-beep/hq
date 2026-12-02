@@ -404,7 +404,7 @@ const CHECK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const ls={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
 /* ---------- state ---------- */
-const VERSION='38 · 2 Dec 2026';
+const VERSION='39 · 2 Dec 2026';
 const TABS=['tasks','people','notes_index','places','habits','books','highlights','cashbooks','cash_entries','briefs','reading_log','sermons','notebooks'];
 let cfg=ls.get('hq-cfg',{});
 const live=()=>!!(cfg.url&&cfg.token);
@@ -824,6 +824,8 @@ async function driveImgs(root){
   catch(e){im.removeAttribute('src');im.alt='Picture could not load ('+(/Unknown action/.test(e.message)?'the bridge script needs updating':e.message)+')';im.classList.add('imgerr')}
  }
 }
+const cleanAI=h=>{const t=document.createElement('template');t.innerHTML=String(h).replace(/^\s*```(html)?|```\s*$/g,'');t.content.querySelectorAll('script,style,iframe,object,embed,link,meta,form').forEach(x=>x.remove());
+ t.content.querySelectorAll('*').forEach(x=>[...x.attributes].forEach(a=>{if(/^on/i.test(a.name)||(/^(href|src)$/i.test(a.name)&&/^\s*javascript:/i.test(a.value)))x.removeAttribute(a.name)}));return t.innerHTML.trim()};
 const edHTML=ed=>{if(!ed.querySelector('img[data-drive]'))return ed.innerHTML;const c=ed.cloneNode(true);c.querySelectorAll('img[data-drive]').forEach(i=>{i.setAttribute('src',i.dataset.drive);i.removeAttribute('data-drive');i.classList.remove('imgerr');i.removeAttribute('alt')});return c.innerHTML};
 async function notePane(n){
  if(!n)return;
@@ -833,6 +835,8 @@ async function notePane(n){
   <div class="field"><label for="nm-f">Folder</label><select id="nm-f">${folderList().map(f=>`<option value="${esc(f)}" ${fpath(n)===f?'selected':''}>${esc(f.split('/').join(' › '))}</option>`).join('')}</select></div>
   <div class="field"><label for="nm-t">Type</label><select id="nm-t">${TYPES.map(t=>`<option ${n.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
   <div class="prow" style="margin-bottom:12px"><button class="btn" data-a="npin" data-id="${esc(n.id)}">${yes(n.pinned)?'Unpin note':'Pin note'}</button><button class="btn" data-a="nmd">Copy as Markdown</button><button class="btn" data-a="ntxt">Copy text</button></div>
+  <div class="field"><label for="nm-ai">Ask to edit</label><textarea id="nm-ai" rows="2" placeholder="Add the date and venue · Turn the list into a checklist · Tidy this up"></textarea></div>
+  <div class="prow" style="margin-bottom:12px"><button class="btn y" data-ai="go">Change note</button><button class="btn" data-ai="undo" hidden>Undo change</button></div>
   <div class="prow" style="margin-bottom:12px"><button class="btn" data-x="sortcheck">Move checked to bottom</button><button class="btn" data-x="uncheck">Uncheck all</button></div>
   ${backlinks(n)}
   <div class="field"><label>Sections</label><div id="nsecs" class="chips" style="flex-wrap:wrap"></div></div>
@@ -881,9 +885,23 @@ async function notePane(n){
   if(a&&a.href&&(!a.isContentEditable||/^https?:/i.test(a.getAttribute('href')||''))){e.preventDefault();window.open(a.href,'_blank','noopener')}};
  ed.onpaste=e=>{const cd=e.clipboardData;if(!cd)return;const t=cd.getData('text/plain');if(cd.getData('text/html')||!t||!looksMd(t))return;e.preventDefault();document.execCommand('insertHTML',false,fromMd(t));applyCollapse(ed);changed();say('Markdown turned into formatting.')};
  pane.querySelector('.nmore').addEventListener('click',async e=>{const b=e.target.closest('[data-h]');if(b){const t=ed.querySelector(`[data-h="${b.dataset.h}"]`);if(t){t.dataset.collapsed='';applyCollapse(ed);$('#nmore').hidden=true;t.scrollIntoView({behavior:'smooth',block:'start'})}return}
+  const ai=e.target.closest('[data-ai]');if(ai){aiEdit(ai.dataset.ai);return}
   const x=e.target.closest('[data-x]');if(x){if(x.dataset.x==='sortcheck'){ed.querySelectorAll('ul.check').forEach(u=>[...u.children].filter(li=>li.classList.contains('on')).forEach(li=>u.appendChild(li)));say('Checked items moved to the bottom.')}else{ed.querySelectorAll('ul.check>li.on').forEach(li=>li.classList.remove('on'));say('All items unchecked.')}changed();return}
   const bl=e.target.closest('[data-bl]');if(bl){notePane(find('notes_index',bl.dataset.bl));return}
   if(e.target.closest('[data-a=nmd]'))copyOut(toMd(ed),'Markdown');if(e.target.closest('[data-a=ntxt]'))copyOut(ed.innerText,'Text')});
+ /* Ask to edit (like Siri editing a note in iOS 27): say what to change; the bridge has Gemini rewrite the note's HTML,
+    keeping everything else as it is. One Undo puts the note back. */
+ let aiPrev=null,aiBusy=false;
+ const aiEdit=async what=>{const ub=pane.querySelector('[data-ai=undo]'),gb=pane.querySelector('[data-ai=go]');
+  if(what==='undo'){if(aiPrev==null)return;ed.innerHTML=aiPrev;aiPrev=null;ub.hidden=true;applyCollapse(ed);driveImgs(ed);changed();say('Change undone.');return}
+  const ins=$('#nm-ai').value.trim();if(!ins){say('Type what you would like changed first.');return}
+  if(!live()){say('Connect your Google Sheet in Settings first. Ask to edit works through your bridge script.');return}
+  if(aiBusy)return;const html=edHTML(ed);if(html.length>120000){say('This note is too long to edit this way. Try a shorter note.');return}
+  aiBusy=true;gb.textContent='Changing…';gb.disabled=true;
+  try{const j=await post({action:'aiedit',html,instruction:ins,title:n.title,today:TODAY});const out=cleanAI(j.html||'');if(!out.trim())throw new Error('No changes came back.');
+   if($('#ed')!==ed)return;aiPrev=ed.innerHTML;ed.innerHTML=out;ub.hidden=false;$('#nm-ai').value='';applyCollapse(ed);driveImgs(ed);changed();say('Note changed. Undo is in this menu if it isn\'t right.')}
+  catch(err){say(/Unknown action/.test(err.message)?'Update the bridge script first. Then Ask to edit works.':"Couldn't change the note: "+err.message)}
+  finally{aiBusy=false;gb.textContent='Change note';gb.disabled=false}};
  pane.querySelector('[data-a=nmore]').addEventListener('click',()=>{const m=$('#nmore');m.hidden=!m.hidden;if(!m.hidden)fillSecs()});
  pane.querySelector('[data-a=nshare]').addEventListener('click',async()=>{const text=ed.innerText;if(navigator.share){try{await navigator.share({title:n.title,text});return}catch(x){if(x.name==='AbortError')return}}copyOut(text,'Note')});
  pane.querySelector('[data-a=ndone]').addEventListener('click',async e=>{const btn=e.currentTarget;clearTimeout(edT);edT=0;ed.blur();$('#fmt').hidden=true;$('#colors').hidden=true;$('#seclist').hidden=true;getSelection().removeAllRanges();
@@ -1084,6 +1102,7 @@ function bookDetail(b){const pts=String(b.keyPoints||'').split(/\n|\s\|\s/).map(
  ${lk?`<a href="${safeUrl(lk)}" target="_blank" rel="noopener">Open in Google Drive</a>`:''}
  <button data-a="book" data-id="${esc(b.id)}">Progress &amp; highlights</button>
  <button data-a="paper" data-id="${esc(b.id)}">${papersOf(b).length?'Papers ('+papersOf(b).length+')':'Add to a paper'}</button>
+ <button data-a="brecap" data-id="${esc(b.id)}">Recap earlier books</button>
  <button data-a="btags" data-id="${esc(b.id)}">${btagsOf(b).length?'Tags ('+btagsOf(b).length+')':'Add tags'}</button>
  <label>Move to category<select class="bcatsel" data-id="${esc(b.id)}">${CATKEYS.slice().sort((x,y)=>LIBCATS[x].localeCompare(LIBCATS[y])).map(k=>`<option value="${k}"${b.category===k?' selected':''}>${esc(LIBCATS[k])}</option>`).join('')}</select></label>
  </div></details></div>${papersOf(b).length?`<p class="meta" style="margin-top:8px">For: ${papersOf(b).map(esc).join(', ')}</p>`:''}${btagsOf(b).length?`<p class="meta" style="margin-top:4px">Tags: ${btagsOf(b).map(esc).join(', ')}</p>`:''}</div>`}
@@ -1096,6 +1115,12 @@ function paperPane(b){const all=[...new Set(D.books.flatMap(papersOf))].sort();c
  <div class="prow"><button class="btn y" id="pp-save">Save</button></div></div>`);
  $('#pp-save').onclick=()=>{const list=[...document.querySelectorAll('.pp')].filter(c=>c.checked).map(c=>c.value);const n=$('#pp-new').value.trim();if(n&&!list.includes(n))list.push(n);
   b.paper=list.join('; ');b.updated=TODAY;persist();if(live())post({action:'patch',name:'books',id:b.id,fields:{paper:b.paper,updated:TODAY}}).then(()=>say('Saved to your papers.')).catch(e=>say("Couldn't save: "+e.message));else say('Saved on this device.');closePane();library()}}
+/* Recap earlier books (like Kindle's Recaps): Claude recaps the books before this one in its series, or the author's
+   earlier books that lead into it, without spoiling this one. Lists the same author's books in the Library as a hint. */
+function recapBook(b){if(!b)return;const au=String(b.author||'').trim();
+ const mine=au?D.books.filter(x=>!yes(x.void)&&x.id!==b.id&&String(x.author||'').trim().toLowerCase()===au.toLowerCase()).map(x=>x.title):[];
+ const pr=`I'm about to read "${b.title}"${au?' by '+au:''}.\n\nGive me a short recap of the earlier books in its series, in order. If it isn't part of a series, recap the author's earlier books that lead into this one. For each: the main argument or story, key people, and the ideas I should remember. Spoilers of those earlier books are fine, but don't reveal anything from "${b.title}" itself. If you're not sure which books came before, say so rather than guess.${mine.length?'\n\nOther books by this author in my library: '+mine.join('; ')+'.':''}`;
+ window.open('https://claude.ai/new?q='+encodeURIComponent(pr),'_blank','noopener')}
 /* Tags (Kindle 5.20.2, Oct 2026: Collections became Tags, shown at the top of the Library). A book can carry many tags
    across categories ("Advent 2026", "Elders' retreat"); stored in the books tab column `tags`, comma separated, via patch. */
 const btagsOf=b=>String(b.tags||'').split(/[,;]/).map(x=>x.trim()).filter(Boolean);
@@ -1372,6 +1397,7 @@ document.addEventListener('click',async e=>{
  if(a==='read'){openReader(find('books',id));return}
  if(a==='paper'){paperPane(find('books',id));return}
  if(a==='btags'){tagPane(find('books',id));return}
+ if(a==='brecap'){recapBook(find('books',id));return}
  if(a==='libtag'){UI.libtag=v||'';saveUI();library();return}
  if(a==='checkdrive'){checkDrive();return}
  if(a==='bexp'){UI.bookOpen=UI.bookOpen===id?'':id;saveUI();library();return}

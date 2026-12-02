@@ -7,7 +7,7 @@
 const SHEET_ID = 'PASTE_SHEET_ID_HERE';            // fallback only; Script property SHEET_ID wins
 const TOKEN = 'PASTE_YOUR_SECRET_TOKEN_HERE';      // fallback only; Script property HQ_TOKEN wins
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VERSION = '2026-11-27 22.30'; // shown in HQ › Settings, so you can tell which copy is deployed
+const SCRIPT_VERSION = '2026-12-02 12.00'; // shown in HQ › Settings, so you can tell which copy is deployed
 const ROOT_FOLDER = 'Claude';      // everything HQ creates lives inside this Drive folder
 const NOTES_FOLDER = 'HQ Notes';
 const BUFFER_MIN = 10;               // extra minutes added before every leave-by time
@@ -47,6 +47,7 @@ function doPost(e) {
     if (b.action === 'attach') return { ok: true, url: attach_(b) };
     if (b.action === 'patch') return { ok: true, row: patchRow_(b.name, b.id, b.fields) };
     if (b.action === 'addbook') return { ok: true, book: addBook_(b) };
+    if (b.action === 'aiedit') return { ok: true, html: aiEditNote_(b) };
     throw new Error('Unknown action: ' + b.action);
   });
 }
@@ -1135,4 +1136,23 @@ function sessionHtml_(title, md, ticked, docUrl) {
   close();
   html += '<p><small>From Claude · <a href="' + esc(docUrl) + '" target="_blank">Open the original in Drive</a></small></p>';
   return html;
+}
+
+/* ---------- Ask to edit (HQ Notes › ••• › Ask to edit) ----------
+   Timothy says what to change in an open note; Gemini (geminiParts_ in telegram-news.gs) returns the whole note's HTML
+   with only that change made. The app shows it at once and keeps one Undo. Nothing is saved here: the app saves as usual. */
+function aiEditNote_(b) {
+  const html = String(b.html || ''), ins = String(b.instruction || '').trim();
+  if (!ins) throw new Error('Say what to change first.');
+  if (html.length > 120000) throw new Error('This note is too long to edit this way.');
+  const prompt = 'You edit one note in a notes app. Make ONLY the change asked for and keep everything else exactly as it is: '
+    + 'the same words, the same order, every HTML tag and attribute (classes, data-*, ids, links, images, checklist items with class "on"). '
+    + 'Write any new text in the language the note is written in, in plain, warm English if the note is English. Never invent facts, names, dates or numbers '
+    + 'that are not in the request or the note. Use the note\'s own HTML: h1 title, h2 heading, h3 subheading, p, ul/ol/li, ul class="check" for checklists, '
+    + 'blockquote, table, hr. Reply with the complete new note HTML only, no explanation and no code fences.\n\n'
+    + 'Today is ' + (b.today || Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')) + '. Note title: ' + (b.title || '') + '\n\n'
+    + 'Change asked for: ' + ins + '\n\nNote HTML:\n' + html;
+  const out = geminiParts_([{ text: prompt }], false, 0.2, true);
+  if (!out || out.length < 3) throw new Error('Gemini sent back nothing. Try again in a minute.');
+  return out;
 }
