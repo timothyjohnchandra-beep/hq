@@ -361,6 +361,18 @@ html.editing,html.editing body{background:var(--card)}
 .acc .rec{background:var(--red);color:#fff}
 .wm-h{font-size:13px;font-weight:600;color:var(--mut);margin:14px 4px 6px;text-transform:uppercase;letter-spacing:.04em}.wm-t{margin:8px 4px 4px}
 .ed img.imgerr{display:block;min-height:44px;padding:12px;border-radius:10px;background:var(--fill);color:var(--mut);font-size:14px}
+/* Sketch (Apple Pencil, S Pen, finger) */
+.ed img.sketch{background:#fff;border:1px solid var(--line);cursor:pointer}
+.sk{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.sk .skh{display:flex;align-items:center;gap:6px;padding:8px 12px}.sk .skh b{flex:1;text-align:center;font-size:17px}
+.sk .skh button,.sk .skt button{border:0;background:none;color:var(--acc);font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;cursor:pointer}
+.sk .skh button:disabled{opacity:.35}.sk .skh .done{font-weight:600}
+.sk .skw{flex:1;position:relative;margin:0 12px;border-radius:14px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px var(--line)}
+.sk canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;-webkit-user-select:none;user-select:none}
+.sk .skt{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;padding:10px 12px 12px}
+.sk .skt .tool{color:var(--ink);font-size:14px;background:var(--card);box-shadow:0 0 0 1px var(--line)}.sk .skt .tool.on{background:var(--ink);color:var(--bg)}
+.sk .skt .dot{width:28px;height:28px;padding:0;border-radius:50%;box-shadow:0 0 0 1px var(--line)}.sk .skt .dot.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}
+.sk .skt input[type=range]{width:90px}.sk .skt label{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:4px}
 </style>
 </head>
 <body>
@@ -404,7 +416,7 @@ const CHECK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const ls={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
 /* ---------- state ---------- */
-const VERSION='40 · 2 Dec 2026';
+const VERSION='41 · 2 Dec 2026';
 const TABS=['tasks','people','notes_index','places','habits','books','highlights','cashbooks','cash_entries','briefs','reading_log','sermons','notebooks'];
 let cfg=ls.get('hq-cfg',{});
 const live=()=>!!(cfg.url&&cfg.token);
@@ -826,6 +838,67 @@ async function driveImgs(root){
 }
 /* Gemini's answer is data, not trusted HTML (security rules, 2 Dec 2026): drop active elements, on* attributes, srcdoc,
    and any link or source that isn't http(s), mailto, tel, sms, relative, or a data: picture. */
+/* Sketch: draw in a note with Apple Pencil, Samsung S Pen or a finger (like Apple Notes' drawings).
+   Pen pressure changes the line; once a pen is used, fingers are ignored (palm rejection) unless "Finger draws" is on;
+   the S Pen's eraser end or side button erases. Saved into the note as a picture (PNG on white), like photos are. */
+function openSketch(img,onDone){
+ let fingerOK=!ls.get('hq-pen',0),tool='pen',col='#1c1c1e',size=3,undo=[],redo=[],dirty=false,active=null,last=null;
+ const TOOLS={pen:{w:1,a:1,p:1},pencil:{w:.6,a:.75,p:1},marker:{w:5,a:.35,p:0},eraser:{w:7,a:1,p:0}};
+ const COLS=['#1c1c1e','#0a84ff','#ff3b30','#34c759','#ff9500','#af52de','#ffd60a'];
+ const box=document.createElement('div');box.className='sk';box.setAttribute('role','dialog');box.setAttribute('aria-label','Sketch');
+ box.innerHTML=`<div class="skh"><button data-k="cancel">Cancel</button><button data-k="undo" aria-label="Undo" disabled>↶</button><button data-k="redo" aria-label="Redo" disabled>↷</button><b>Sketch</b><button data-k="clear">Clear</button><button class="done" data-k="done">Done</button></div>
+ <div class="skw"><canvas class="skm"></canvas><canvas class="sko"></canvas></div>
+ <div class="skt">${Object.keys(TOOLS).map(t=>`<button class="tool${t==='pen'?' on':''}" data-t="${t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')}
+ ${COLS.map((c,i)=>`<button class="dot${i?'':' on'}" data-c="${c}" style="background:${c}" aria-label="Colour"></button>`).join('')}
+ <label>Size<input type="range" min="1" max="12" value="3" aria-label="Line size"></label><label><input type="checkbox" class="skf" ${fingerOK?'checked':''}>Finger draws</label></div>`;
+ document.body.appendChild(box);document.documentElement.style.overflow='hidden';
+ const wrap=box.querySelector('.skw'),M=box.querySelector('.skm'),O=box.querySelector('.sko'),mc=M.getContext('2d'),oc=O.getContext('2d');
+ const dpr=Math.min(2,window.devicePixelRatio||1);let W=0,H=0;
+ const fit=()=>{const r=wrap.getBoundingClientRect();W=Math.max(200,Math.round(r.width));H=Math.max(200,Math.round(r.height));
+  let keep=null;if(M.width){keep=document.createElement('canvas');keep.width=M.width;keep.height=M.height;keep.getContext('2d').drawImage(M,0,0)}
+  [M,O].forEach(c=>{c.width=W*dpr;c.height=H*dpr;c.getContext('2d').setTransform(dpr,0,0,dpr,0,0)});if(keep)mc.drawImage(keep,0,0,W,H)};
+ fit();
+ if(img&&img.src){const im=new Image();im.onload=()=>{const k=Math.min(W/im.width,H/im.height,1/dpr*2);mc.drawImage(im,0,0,im.width*k,im.height*k)};im.src=img.src}
+ const btn=k=>box.querySelector(`[data-k="${k}"]`);const upd=()=>{btn('undo').disabled=!undo.length;btn('redo').disabled=!redo.length};
+ const snap=()=>{try{undo.push(mc.getImageData(0,0,M.width,M.height));if(undo.length>25)undo.shift();redo=[];upd()}catch(e){}};
+ const put=d=>{mc.save();mc.setTransform(1,0,0,1,0,0);mc.putImageData(d,0,0);mc.restore()};
+ const pt=e=>{const r=M.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top,p:e.pointerType==='pen'||e.pressure>0&&e.pressure!==.5?(e.pressure||.5):.5}};
+ const erasing=e=>tool==='eraser'||(e.pointerType==='pen'&&(e.buttons&32||e.buttons&2));
+ const seg=(a,b,e)=>{const T=TOOLS[erasing(e)?'eraser':tool],er=erasing(e);const c=er?mc:oc;
+  c.lineCap='round';c.lineJoin='round';c.globalCompositeOperation=er?'destination-out':'source-over';c.strokeStyle=col;
+  c.lineWidth=Math.max(.5,size*T.w*(T.p?(.35+b.p*1.3):1));c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();c.globalCompositeOperation='source-over'};
+ O.addEventListener('pointerdown',e=>{if(active!==null)return;
+  if(e.pointerType==='pen'&&!ls.get('hq-pen',0)){ls.set('hq-pen',1);fingerOK=false;box.querySelector('.skf').checked=false}
+  if(e.pointerType==='touch'&&!fingerOK)return;
+  e.preventDefault();active=e.pointerId;try{O.setPointerCapture(e.pointerId)}catch(x){}snap();
+  O.style.opacity=erasing(e)?1:TOOLS[tool].a;last=pt(e);seg(last,{...last,x:last.x+.01},e);dirty=true});
+ O.addEventListener('pointermove',e=>{if(e.pointerId!==active)return;e.preventDefault();
+  const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];(evs.length?evs:[e]).forEach(ev=>{const p=pt(ev);seg(last,p,e);last=p})});
+ const end=e=>{if(e.pointerId!==active)return;active=null;
+  if(!erasing(e)){mc.save();mc.setTransform(1,0,0,1,0,0);mc.globalAlpha=TOOLS[tool].a;mc.drawImage(O,0,0);mc.restore()}
+  oc.save();oc.setTransform(1,0,0,1,0,0);oc.clearRect(0,0,O.width,O.height);oc.restore()};
+ O.addEventListener('pointerup',end);O.addEventListener('pointercancel',end);
+ const ro=window.ResizeObserver?new ResizeObserver(()=>fit()):null;ro&&ro.observe(wrap);
+ const close=()=>{ro&&ro.disconnect();box.remove();document.documentElement.style.overflow=''};
+ box.addEventListener('click',e=>{const t=e.target.closest('[data-t]'),c=e.target.closest('[data-c]'),k=e.target.closest('[data-k]');
+  if(t){tool=t.dataset.t;box.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x===t));return}
+  if(c){col=c.dataset.c;if(tool==='eraser'){tool='pen';box.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x.dataset.t==='pen'))}box.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',x===c));return}
+  if(!k)return;const K=k.dataset.k;
+  if(K==='undo'&&undo.length){try{redo.push(mc.getImageData(0,0,M.width,M.height))}catch(x){}put(undo.pop());upd();return}
+  if(K==='redo'&&redo.length){try{undo.push(mc.getImageData(0,0,M.width,M.height))}catch(x){}put(redo.pop());upd();return}
+  if(K==='clear'){snap();mc.save();mc.setTransform(1,0,0,1,0,0);mc.clearRect(0,0,M.width,M.height);mc.restore();dirty=true;return}
+  if(K==='cancel'){if(dirty&&!confirm('Discard this sketch?'))return;close();return}
+  if(K==='done'){if(!dirty){close();return}
+   let x0=M.width,y0=M.height,x1=-1,y1=-1;try{const d=mc.getImageData(0,0,M.width,M.height).data;for(let y=0;y<M.height;y+=2)for(let x=0;x<M.width;x+=2)if(d[(y*M.width+x)*4+3]>8){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}catch(x){x0=0;y0=0;x1=M.width-1;y1=M.height-1}
+   if(x1<0){if(img){img.remove();onDone&&0}close();say(img?'Sketch was empty, so it was removed.':'Nothing drawn yet.');return}
+   const pad=16*dpr;x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(M.width,x1+pad);y1=Math.min(M.height,y1+pad);
+   const k=Math.min(1,1400/Math.max(x1-x0,y1-y0));const out=document.createElement('canvas');out.width=Math.round((x1-x0)*k);out.height=Math.round((y1-y0)*k);
+   const g=out.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,out.width,out.height);g.drawImage(M,x0,y0,x1-x0,y1-y0,0,0,out.width,out.height);
+   let src=out.toDataURL('image/png');if(src.length>700000)src=out.toDataURL('image/jpeg',.85);
+   close();onDone(src)}});
+ box.querySelector('input[type=range]').oninput=e=>{size=Number(e.target.value)};
+ box.querySelector('.skf').onchange=e=>{fingerOK=e.target.checked};
+}
 const cleanAI=h=>{const t=document.createElement('template');t.innerHTML=String(h).replace(/^\s*```(html)?|```\s*$/g,'');
  t.content.querySelectorAll('script,style,iframe,frame,frameset,object,embed,applet,link,meta,base,form,input,button,textarea,select,svg,math,template,noscript').forEach(x=>x.remove());
  const okUrl=(v,img)=>{v=String(v).replace(/[\u0000-\u0020]/g,'');const sc=/^([a-z][a-z0-9+.-]*):/i.exec(v);return !sc||/^(https?|mailto|tel|sms)$/i.test(sc[1])||(img&&/^data:image\/(png|jpe?g|gif|webp);/i.test(v))};
@@ -863,7 +936,7 @@ async function notePane(n){
    <div class="colors" id="seclist" hidden></div>
   </div>
   <div class="amenu" id="amenu" hidden><label><input type="file" id="attach" hidden>Photo or file</label><label><input type="file" id="scan" accept="image/*" capture="environment" hidden>Scan with camera</label><button data-f="rec">Record audio</button></div>
-  <div class="acc" id="acc"><button data-f="fmt" aria-label="Format">Aa</button><button data-f="check" aria-label="Checklist">${ICON.checklist}</button><button data-f="table" aria-label="Table">${ICON.table}</button><button data-f="amenu" aria-label="Attach">${ICON.clip}</button><button data-f="mic" aria-label="Dictate">${ICON.mic}</button><button data-f="hr" aria-label="Divider line">—</button></div>
+  <div class="acc" id="acc"><button data-f="fmt" aria-label="Format">Aa</button><button data-f="check" aria-label="Checklist">${ICON.checklist}</button><button data-f="table" aria-label="Table">${ICON.table}</button><button data-f="amenu" aria-label="Attach">${ICON.clip}</button><button data-f="mic" aria-label="Dictate">${ICON.mic}</button><button data-f="hr" aria-label="Divider line">—</button><button data-f="sketch" aria-label="Sketch with pen or finger">${ICON.pen}</button></div>
  </div></div>`);
  pane.classList.add('noting');followVV();
  const ed=$('#ed'),hadBody=BODY[n.id]!=null;
@@ -883,7 +956,8 @@ async function notePane(n){
  const dockEl=pane.querySelector('.ndock');
  const keepCaret=()=>{try{const s=getSelection();if(!s.rangeCount)return;const r=s.getRangeAt(0).getClientRects()[0]||(s.anchorNode&&s.anchorNode.nodeType===1?s.anchorNode.getBoundingClientRect():null);if(!r)return;const top=dockEl.getBoundingClientRect().top;if(r.bottom>top-12)pane.scrollBy({top:r.bottom-top+40})}catch(x){}};
  try{new ResizeObserver(()=>{ed.style.paddingBottom=(dockEl.offsetHeight+30)+'px'}).observe(dockEl)}catch(x){ed.style.paddingBottom='120px'}
- ed.onclick=e=>{const li=e.target.closest('ul.check>li');if(li&&e.offsetX<30){li.classList.toggle('on');changed();return}
+ ed.onclick=e=>{const sk=e.target.closest&&e.target.closest('img.sketch');if(sk){e.preventDefault();ed.blur();openSketch(sk,src=>{sk.src=src;changed();say('Sketch saved.')});return}
+ const li=e.target.closest('ul.check>li');if(li&&e.offsetX<30){li.classList.toggle('on');changed();return}
   const hd=e.target.closest('h1,h2,h3');if(hd&&hd.parentNode===ed&&e.offsetX<0){hd.dataset.collapsed=hd.dataset.collapsed==='1'?'':'1';applyCollapse(ed);changed();return}
   const a=e.target.closest('a');if(a&&a.classList.contains('nlink')){e.preventDefault();const t=find('notes_index',a.dataset.note);if(t&&!yes(t.void))notePane(t);else say('That note was deleted or moved to Recently Deleted.');return}
   if(a&&a.classList.contains('ment')){e.preventDefault();const p=find('people',a.dataset.p);if(p){UI.view='people';saveUI();render();personPane(p)}else say('That person is no longer in People.');return}
@@ -936,6 +1010,8 @@ async function notePane(n){
   if(f==='colors'){$('#colors').hidden=!$('#colors').hidden;return}
   if(f==='amenu'){$('#amenu').hidden=!$('#amenu').hidden;return}
   if(f==='rec'){$('#amenu').hidden=true;toggleRec(b,n,ed,changed);return}
+  if(f==='sketch'){fmt.hidden=true;$('#amenu').hidden=true;const r=savedRange&&ed.contains(savedRange.startContainer)?savedRange.cloneRange():null;ed.blur();
+   openSketch(null,src=>{const html=`<img class="sketch" src="${src}" alt="Sketch"><p><br></p>`;if(r){const s=getSelection();s.removeAllRanges();s.addRange(r);ed.focus({preventScroll:true});document.execCommand('insertHTML',false,html)}else ed.insertAdjacentHTML('beforeend',html);changed();say('Sketch added. Tap it to keep drawing.')});return}
   if(f==='notelink'||f==='mention'){openPicker(f,n,ed,changed);return}
   if(f==='seclink'){const sl=$('#seclist');const s=getSelection();if(!savedRange||savedRange.collapsed){say('Select the words to turn into a link first.');return}const hs=sections(ed);if(!hs.length){say('This note has no headings to link to yet.');return}sl.innerHTML=hs.map(h=>`<button class="chip" data-f="dolink" data-h="${h.dataset.h}">${esc(plain(h.innerHTML).slice(0,40))}</button>`).join('');sl.hidden=!sl.hidden;return}
   if(f==='dolink'){restoreRange();const s=getSelection();if(!s.rangeCount||s.isCollapsed){say('Select the words first.');return}const r=s.getRangeAt(0);const a=document.createElement('a');a.className='sec';a.dataset.sec=b.dataset.h;a.href='#';a.appendChild(r.extractContents());r.insertNode(a);s.removeAllRanges();$('#seclist').hidden=true;changed();say('Section link added.');return}
