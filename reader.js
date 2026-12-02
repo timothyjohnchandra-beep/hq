@@ -377,7 +377,7 @@ function moreSheet() {
   <div class="ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" stroke="rgba(128,128,128,.25)" stroke-width="6" fill="none"/><circle cx="32" cy="32" r="26" stroke="#c6613f" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pc)}" transform="rotate(-90 32 32)"/></svg><div><b>${Math.round(g.today)} of ${S.goal} min today</b><br><small style="opacity:.7">${g.streak ? g.streak + '-day streak · ' : ''}${g.done} of ${S.yearGoal} books finished this year</small></div></div>
   ${sec('nav', 'Find your way', `<button class="rrow" data-r="toc">Contents<small>${B._toc ? B._toc.length + ' parts' : ''}</small></button><button class="rrow" data-r="search">Search book</button><button class="rrow" data-r="goto">Go to page or %</button><button class="rrow" data-r="bms">Bookmarks<small>${marks().filter(m => m.kind === 'bookmark').length}</small></button>`, true)}
   ${sec('mine', 'Highlights &amp; study', `<button class="rrow" data-r="notes">Highlights &amp; Notes<small>${marks().filter(m => !m.kind || m.kind === 'highlight').length}</small></button><button class="rrow" data-r="cards">Study cards<small>from your highlights</small></button><button class="rrow" data-r="words">Vocabulary<small>${marks().filter(m => m.kind === 'word').length} words</small></button><button class="rrow" data-r="export">Send all notes to HQ Notes</button>`, false)}
-  ${sec('listen', 'Listen &amp; Claude', `<button class="rrow" data-r="speak">${speaking ? 'Stop reading aloud' : 'Read aloud'}</button><button class="rrow" data-r="recap">Story so far<small>recap with Claude</small></button>`, false)}
+  ${sec('listen', 'Listen &amp; Claude', `<button class="rrow" data-r="speak">${speaking ? 'Stop reading aloud' : 'Read aloud'}</button><button class="rrow" data-r="askbook">Ask this book<small>with Claude</small></button><button class="rrow" data-r="recap">Story so far<small>recap with Claude</small></button>`, false)}
   ${sec('progress', 'Goals &amp; book', `<button class="rrow" data-r="goal">Reading goals</button><button class="rrow" data-r="finish">${B.finished ? 'Mark as still reading' : 'Mark as finished'}</button>${X.link(B) ? `<a class="rrow" style="color:inherit;text-decoration:none" href="${esc(X.link(B))}" target="_blank" rel="noopener">Open file in Google Drive</a>` : ''}`, false)}`);
   watchSecs(el.querySelector('.rsheet'));
 }
@@ -426,13 +426,32 @@ async function runSearch(q) {
     if (found.length > 150) break;
   }
   if (!el.querySelector('#r-res')) return;
-  out.innerHTML = found.length ? `<p style="opacity:.6;font-size:13px">${found.length}${found.length > 150 ? '+' : ''} results</p>` + found.map(r => `<button class="rrow" data-r="jump" data-v="${esc(r.cfi)}" style="display:block;font-size:14px">${esc(r.excerpt).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'ig'), m => `<mark style="background:#ffe066;color:#000">${m}</mark>`)}</button>`).join('') : '<p>No matches in this book.</p>';
+  const askRow = `<button class="rrow" data-r="askq" data-v="${esc(q)}" style="font-size:14px">Ask this book about “${esc(q)}”<small>Claude</small></button>`;
+  out.innerHTML = askRow + (found.length ? `<p style="opacity:.6;font-size:13px">${found.length}${found.length > 150 ? '+' : ''} results</p>` + found.map(r => `<button class="rrow" data-r="jump" data-v="${esc(r.cfi)}" style="display:block;font-size:14px">${esc(r.excerpt).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'ig'), m => `<mark style="background:#ffe066;color:#000">${m}</mark>`)}</button>`).join('') : '<p>No matches in this book.</p>');
 }
 function gotoSheet() {
   const total = pdf ? pdf.numPages : locReady ? book.locations.length() : 0;
   const s = sheet(`${hd('Go to')}${total ? `<p style="font-size:13px;opacity:.7">This book has ${pdf ? '' : 'about '}${total} pages${pdf ? '' : ' at this size'}.</p>` : '<p style="font-size:13px;opacity:.7">Still working out pages. Percent works already once that finishes.</p>'}
   <div class="rline"><span>Page</span><input type="number" id="r-pg" min="1" max="${total || 1}" placeholder="${total ? '1–' + total : ''}"></div>
   <div class="rline"><span>Percent</span><input type="number" id="r-pc" min="0" max="100" placeholder="0–100"></div><button class="rbtn y" data-r="dogo">Go</button>`);
+}
+/* Ask this book (Kindle 5.20.2, Oct 2026): one question about the whole book, answered either only up to where I am
+   (no spoilers) or from the full book. Opens Claude with the question. */
+const SUGGEST = ['What is the main argument so far?', 'Who are the key people and how do they connect?', 'What are the key terms I should know?', 'How could I use this in a sermon or with my team?'];
+function whereAmI() { try { return (chapterLabel(curLoc) || '') + (pdf ? ' (page ' + pdfPage + ' of ' + pdf.numPages + ')' : locReady && curLoc ? ' (about ' + Math.round(book.locations.percentageFromCfi(curLoc.start.cfi) * 100) + '% through)' : ''); } catch (e) { return ''; } }
+function askSheet(q) {
+  const s = sheet(`${hd('Ask this book')}<p style="font-size:13px;opacity:.7;margin:0 0 8px">Claude answers about "${esc(B.title)}". Choose how much of the book it may use.</p>
+  <div class="rseg" style="margin-bottom:10px"><button class="${S.askScope === 'full' ? '' : 'on'}" data-r="ascope" data-v="sofar">Up to where I am</button><button class="${S.askScope === 'full' ? 'on' : ''}" data-r="ascope" data-v="full">Whole book</button></div>
+  <p id="r-aswarn" style="font-size:13px;opacity:.7;margin:0 0 8px">${S.askScope === 'full' ? 'Answers may include spoilers.' : 'No spoilers: nothing from later in the book.'}</p>
+  <textarea id="r-ask" rows="3" placeholder="Your question">${esc(q || '')}</textarea>
+  <div style="margin:8px 0">${SUGGEST.map(x => `<button class="rrow" data-r="asksug" data-v="${esc(x)}" style="font-size:14px">${esc(x)}</button>`).join('')}</div>
+  <button class="rbtn y" data-r="askgo">Ask Claude</button>`);
+  const i = s.querySelector('#r-ask'); setTimeout(() => i.focus(), 60);
+}
+function askBook(q) {
+  q = String(q || '').trim(); if (!q) { X.say('Type a question first.'); return; }
+  const full = S.askScope === 'full', at = whereAmI();
+  askClaude('', q + '\n\n' + (full ? 'You may use the whole book to answer.' : 'Answer only from the book up to where I am' + (at ? ' — ' + at : '') + '. Do not reveal anything from later in the book.'));
 }
 function goalSheet() {
   const g = goalStats();
@@ -649,6 +668,11 @@ async function onClick(e) {
     case 'jump': remember(); closeSheet(); goTo(v); return;
     case 'speak': speaking = !speaking; closeSheet(); if (speaking) { X.say('Reading aloud. Open the menu to stop.'); speakPage(); } else speechSynthesis.cancel(); return;
     case 'recap': closeSheet(); askClaude('', `Give me a short, spoiler-free recap of this book up to ${chapterLabel(curLoc) || 'where I am now'}${pdf ? ' (page ' + pdfPage + ' of ' + pdf.numPages + ')' : locReady ? ' (about ' + Math.round(book.locations.percentageFromCfi(curLoc.start.cfi) * 100) + '% through)' : ''}: the main argument or story so far, key people, and the ideas I should remember. Do not reveal anything from later chapters.`); return;
+    case 'askbook': return askSheet();
+    case 'askq': return askSheet(v);
+    case 'ascope': S.askScope = v; saveS(); markOn(t); { const w = el.querySelector('#r-aswarn'); if (w) w.textContent = v === 'full' ? 'Answers may include spoilers.' : 'No spoilers: nothing from later in the book.'; } return;
+    case 'asksug': { const a = el.querySelector('#r-ask'); if (a) a.value = v; return; }
+    case 'askgo': { const a = el.querySelector('#r-ask'); if (a && a.value.trim()) { askBook(a.value); closeSheet(); } else X.say('Type a question first.'); return; }
     case 'export': closeSheet(); return exportNotes();
     case 'copyall': return copy(marks().filter(m => !m.kind || m.kind === 'highlight').map(m => cite(m.passage) + (m.note ? '\nNote: ' + m.note : '')).join('\n\n'));
     case 'goal': return goalSheet();
