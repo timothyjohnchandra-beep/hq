@@ -125,7 +125,7 @@ function newsGemini(force) {
    Automatic: 9 a.m. follow-up in each group for to-dos that are due or overdue (each item at most every 2 days);
               9 p.m. recap of busy groups to Timothy privately.
    ====================================================================================================== */
-const TG_VERSION = '2026-11-27 18.00';
+const TG_VERSION = '2026-12-02 15.45';
 
 function tgProps_() { return PropertiesService.getScriptProperties(); }
 function tg_(method, payload) {
@@ -227,16 +227,15 @@ function tgSet_(name, id, fields) {
 /* ---------- Groups the bot may stay in ---------- */
 function tgGroups_() { return JSON.parse(tgProps_().getProperty('tgGroups') || '{}'); }
 function tgSaveGroups_(g) { tgProps_().setProperty('tgGroups', JSON.stringify(g)); }
-/** A group is allowed when Timothy added the bot or is a member. Anyone else's group: the bot leaves. */
-function tgGroupOk_(chat) {
+/** A group is allowed only when Timothy added the bot himself (security, 2 Dec 2026: before, any group he was merely a member of
+ *  counted, so anyone could add the bot to a big group and pour strangers' messages and to-dos into HQ). Anyone else's group: the bot
+ *  leaves and tells Timothy, who can add it again himself if he wants notes there. Groups already on the list stay. */
+function tgGroupOk_(chat, addedBy) {
   const id = String(chat.id), g = tgGroups_();
   if (g[id]) { if (chat.title && g[id].title !== chat.title) { g[id].title = chat.title; tgSaveGroups_(g); } return true; }
-  const owner = tgProps_().getProperty('TELEGRAM_CHAT'); if (!owner) return false;
-  let ok = false;
-  try { ok = ['creator', 'administrator', 'member', 'restricted'].indexOf(tg_('getChatMember', { chat_id: id, user_id: Number(owner) }).status) >= 0; } catch (e) {}
-  if (!ok) { try { tg_('leaveChat', { chat_id: id }); } catch (e) {} return false; }
-  g[id] = { title: chat.title || 'Group', since: tgToday_(), lastSummaryTs: 0 }; tgSaveGroups_(g);
-  return true;
+  try { tg_('leaveChat', { chat_id: id }); } catch (e) {}
+  if (tgProps_().getProperty('TELEGRAM_CHAT')) tgSay_('I left <b>' + tgEsc_(chat.title || 'a group') + '</b>' + (addedBy ? ', where ' + tgEsc_(addedBy) + ' added me' : '') + '. I only take notes in groups you add me to yourself. If you want me there, add me to that group from your own account.');
+  return false;
 }
 const TG_GROUP_HELP = [
   '<b>Hi! I\'m Timothy\'s note-taker.</b>',
@@ -330,7 +329,7 @@ function tgMembership_(cm) {
   if (st === 'left' || st === 'kicked') { if (g[id]) { delete g[id]; tgSaveGroups_(g); tgSay_('I was removed from <b>' + tgEsc_(chat.title) + '</b>. Notes so far stay in HQ.'); } return; }
   const owner = tgProps_().getProperty('TELEGRAM_CHAT');
   if (String(cm.from && cm.from.id) === owner) { g[id] = g[id] || { title: chat.title || 'Group', since: tgToday_(), lastSummaryTs: 0 }; tgSaveGroups_(g); }
-  if (!tgGroupOk_(chat)) return;
+  if (!tgGroupOk_(chat, tgName_(cm.from))) return;
   tgSay_(TG_GROUP_HELP, id);
   const me = tg_('getMe', {});
   tgSay_('Added to <b>' + tgEsc_(chat.title) + '</b>.' + (me.can_read_all_group_messages ? '' :

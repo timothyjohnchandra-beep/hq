@@ -71,6 +71,13 @@ Separate Apps Script project "HQ Email Sort": `sortInbox` labels, marks read and
 ## Claude session notes (built 27 Nov 2026)
 At the end of every working session with Timothy (voice or text), Claude writes a Google Doc into Drive "Claude/Claude Session Notes", titled "yyyy-mm-dd – <topic>", with headings: Minutes (numbered), Artifacts (each a link), To-do / Follow-ups ("- [ ]" items, or plain bullets under that heading). The bridge's `syncSessionNotes` (hourly via `setupSessionNotes`, or GET action=sessions) turns each Doc into an HQ note `cs-<fileId>` in Notes folder "Claude Sessions" (tag claude): to-dos become tickable checklist items, links open on tap. When Claude adds to a Doc later, the note is rebuilt and items Timothy ticked stay ticked (Script property `csDone` = file id → last change). Ticks live in HQ, not in the Doc.
 
+## Security rules (review 2 Dec 2026)
+- Any link built from data uses `safeUrl()` (index.html, reader.js), never plain `esc()`: only http(s), mailto, tel, sms or relative links open.
+- Books are untrusted. The EPUB frame allows scripts (Safari taps), so every chapter goes through `cleanDoc` (parsed page: removes script/iframe/object/embed/base/form/meta refresh, on* attributes, srcdoc, javascript:/data:html links) and then the text pass in `cleanBook`. PDFs open with `isEvalSupported: false` (CVE-2024-4367) until pdf.js is moved to 4.2.67 or newer.
+- CDN libraries load with SRI fingerprints (`SRI` in reader.js). Changing a version means new hashes.
+- The Telegram bot only stays in groups Timothy added it to himself (`tgGroupOk_`); elsewhere it leaves and tells him.
+- The HQ token is the only key to Gmail, Drive, Calendar and the Sheet through the bridge. Anything that could run script inside HQ can read it from localStorage, so treat every HTML-from-data path as a security bug.
+
 ## Never put in this repo
 Tokens, the Sheet ID, ID numbers, bank/card numbers, member names, phone numbers, financial figures, pastoral notes. Those live only in the Sheet. The repo is public.
 

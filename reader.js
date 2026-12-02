@@ -42,7 +42,15 @@ let X, S, book, rend, B, el, chromeOn = true, sel = null, history = [], saveT, m
 
 const $ = s => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const load = src => new Promise((res, rej) => { if ([...document.scripts].some(s => s.src === src)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('The reader could not load. Check your internet connection and try again.')); document.head.appendChild(s); });
+// Links that come from data (news, Telegram, the Sheet) only open web, mail or phone addresses, never javascript: (security, 2 Dec 2026).
+const safeUrl=u=>{u=String(u??'').trim();const sc=/^([a-z][a-z0-9+.-]*):/i.exec(u.replace(/[\u0000-\u0020]/g,''));return esc(sc&&!/^(https?|mailto|tel|sms)$/i.test(sc[1])?'#':u)};
+// Fingerprints of the exact library files (security, 2 Dec 2026): if the CDN ever served a changed file, the browser refuses to run it.
+const SRI = {
+  [PDFJS]: 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e',
+  [LIBS[0]]: 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG',
+  [LIBS[1]]: 'sha384-ZqmkDa/1AGF4SKdSmXgEG+3G+Gsb6yNqUSq2Mqp0jDf1GWk+UY5eNbEd7hgwiywI'
+};
+const load = src => new Promise((res, rej) => { if ([...document.scripts].some(s => s.src === src)) return res(); const s = document.createElement('script'); if (SRI[src]) { s.integrity = SRI[src]; s.crossOrigin = 'anonymous'; } s.src = src; s.onload = res; s.onerror = () => rej(new Error('The reader could not load. Check your internet connection and try again.')); document.head.appendChild(s); });
 const saveS = () => X.ls.set('hq-rd', S);
 const fmtMin = m => { m = Math.max(1, Math.round(m)); if (m < 60) return m + ' min'; const h = Math.floor(m / 60), r = m % 60; return h + ' h' + (r ? ' ' + r + ' min' : ''); };
 const marks = () => X.D.highlights.filter(h => h.bookId === B.id && !X.yes(h.void));
@@ -179,7 +187,7 @@ async function open(b, ctx) {
     if (S.ruler) ruler(true);
   } catch (e) {
     status(e.message || String(e));
-    const s = $('#r-stat'); if (s) s.insertAdjacentHTML('beforeend', `<div style="margin-top:14px">${X.link(B) ? `<a class="rbtn y" style="text-decoration:none;display:inline-block" href="${esc(X.link(B))}" target="_blank" rel="noopener">Open in Drive</a>` : ''}</div>`);
+    const s = $('#r-stat'); if (s) s.insertAdjacentHTML('beforeend', `<div style="margin-top:14px">${X.link(B) ? `<a class="rbtn y" style="text-decoration:none;display:inline-block" href="${safeUrl(X.link(B))}" target="_blank" rel="noopener">Open in Drive</a>` : ''}</div>`);
   }
 }
 let swiped = 0, tapped = 0, turning = false;
@@ -211,8 +219,24 @@ async function turn(dir, from) {
 function snap() { const st = stage(); if (!st) return; st.style.transition = ''; st.style.transform = ''; st.style.opacity = ''; st.style.visibility = ''; }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 /* Remove anything executable from a book's pages (scripts, on… handlers, javascript: links) before they are shown. */
+/* Books may come from anywhere, and the frame must allow scripts for Safari taps, so every chapter is cleaned twice
+   (security, 2 Dec 2026): first on the parsed page (removes anything that can run code or open another page), then the text pass below. */
+const BAD_TAGS = 'script,iframe,frame,frameset,object,embed,applet,base,form,portal,meta[http-equiv],link[rel=import],foreignObject[requiredExtensions]';
+const BAD_URL = /^\s*(javascript|vbscript|data\s*:\s*(text\/html|application\/xhtml|image\/svg))/i;
+function cleanDoc(doc) {
+  if (!doc || !doc.querySelectorAll) return;
+  doc.querySelectorAll(BAD_TAGS).forEach(n => n.remove());
+  doc.querySelectorAll('*').forEach(n => {
+    [...n.attributes].forEach(a => {
+      const k = a.name.toLowerCase(), v = String(a.value || '').replace(/[\u0000-\u001f]/g, '');
+      if (k.startsWith('on') || k === 'srcdoc' || k === 'formaction' || k === 'action') n.removeAttribute(a.name);
+      else if (/(^|:)(href|src|data|xlink:href|poster|background)$/.test(k) && BAD_URL.test(v)) n.setAttribute(a.name, '#');
+    });
+  });
+}
 function cleanBook(b) {
   if (b.__clean) return; b.__clean = 1;
+  b.spine.hooks.content.register(doc => cleanDoc(doc));
   b.spine.hooks.serialize.register((output, section) => {
     section.output = String(output || '')
       .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '').replace(/<script\b[^>]*\/>/gi, '')
@@ -378,7 +402,7 @@ function moreSheet() {
   ${sec('nav', 'Find your way', `<button class="rrow" data-r="toc">Contents<small>${B._toc ? B._toc.length + ' parts' : ''}</small></button><button class="rrow" data-r="search">Search book</button><button class="rrow" data-r="goto">Go to page or %</button><button class="rrow" data-r="bms">Bookmarks<small>${marks().filter(m => m.kind === 'bookmark').length}</small></button>`, true)}
   ${sec('mine', 'Highlights &amp; study', `<button class="rrow" data-r="notes">Highlights &amp; Notes<small>${marks().filter(m => !m.kind || m.kind === 'highlight').length}</small></button><button class="rrow" data-r="cards">Study cards<small>from your highlights</small></button><button class="rrow" data-r="words">Vocabulary<small>${marks().filter(m => m.kind === 'word').length} words</small></button><button class="rrow" data-r="export">Send all notes to HQ Notes</button>`, false)}
   ${sec('listen', 'Listen &amp; Claude', `<button class="rrow" data-r="speak">${speaking ? 'Stop reading aloud' : 'Read aloud'}</button><button class="rrow" data-r="askbook">Ask this book<small>with Claude</small></button><button class="rrow" data-r="recap">Story so far<small>recap with Claude</small></button>`, false)}
-  ${sec('progress', 'Goals &amp; book', `<button class="rrow" data-r="goal">Reading goals</button><button class="rrow" data-r="finish">${B.finished ? 'Mark as still reading' : 'Mark as finished'}</button>${X.link(B) ? `<a class="rrow" style="color:inherit;text-decoration:none" href="${esc(X.link(B))}" target="_blank" rel="noopener">Open file in Google Drive</a>` : ''}`, false)}`);
+  ${sec('progress', 'Goals &amp; book', `<button class="rrow" data-r="goal">Reading goals</button><button class="rrow" data-r="finish">${B.finished ? 'Mark as still reading' : 'Mark as finished'}</button>${X.link(B) ? `<a class="rrow" style="color:inherit;text-decoration:none" href="${safeUrl(X.link(B))}" target="_blank" rel="noopener">Open file in Google Drive</a>` : ''}`, false)}`);
   watchSecs(el.querySelector('.rsheet'));
 }
 function tocSheet() {
@@ -552,7 +576,8 @@ function toggleBm() {
 async function openPdf(buf) {
   status('Opening the PDF…');
   await load(PDFJS); window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFW;
-  pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+  // isEvalSupported: false (security, 2 Dec 2026) blocks CVE-2024-4367, where a crafted PDF could run code inside HQ.
+  pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
   B._toc = [];
   const v = $('#r-view'); v.innerHTML = '<div class="rpdf" id="r-pdf"></div>';
   const box = $('#r-pdf');
