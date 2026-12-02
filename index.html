@@ -393,6 +393,8 @@ const days=(a,b)=>a&&b?Math.round((new Date(b+'T00:00')-new Date(a+'T00:00'))/86
 const nice=s=>s?new Date(s+'T00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'';
 const hm=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// Links that come from data (news, Telegram, the Sheet) only open web, mail or phone addresses, never javascript: (security, 2 Dec 2026).
+const safeUrl=u=>{u=String(u??'').trim();const sc=/^([a-z][a-z0-9+.-]*):/i.exec(u.replace(/[\u0000-\u0020]/g,''));return esc(sc&&!/^(https?|mailto|tel|sms)$/i.test(sc[1])?'#':u)};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const plain=h=>String(h||'').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim();
 const bdayIn=b=>{if(!b||b.length<10)return 99;const t=new Date(TODAY+'T00:00');const d=new Date(t.getFullYear()+b.slice(4,10)+'T00:00');if(isNaN(d))return 99;if(d<t)d.setFullYear(d.getFullYear()+1);return Math.round((d-t)/864e5)};
@@ -433,7 +435,7 @@ function sample(){
   {id:'t3',title:'Outline sermon: The Prodigal Son',world:'church',date:'',part:'',status:''}],
  people:[P('p1','Pastor Benny','church','Pastor · morning groups, music',-4,3,'Christmas music roster'),P('p2','Pastor Rika','church','Pastor · evening groups, children',-12,-1,'Christmas programme',{waiting:'1'}),P('p3','Small group leader (sample)','church','Komsel leader',-41,null,''),P('p4','Head of Operations','company','Staff · Cikarang',-3,0,'Monday review')],
  notes_index:[{id:'n1',title:'The Prodigal Son',para:'Projects',type:'Church',date:iso(-1),text:''},{id:'n2',title:'Ops review',para:'Areas',type:'Work',date:iso(-4),text:''},{id:'n3',title:'HQ plan and email sort',para:'Projects',type:'Claude session',date:TODAY,text:''}],
- places:[{id:'home',name:'Home',address:'Daan Mogot Baru'}],
+ places:[{id:'home',name:'Home',address:'Jakarta'}],
  habits:[{id:'h1',name:'Morning prayer',part:'morning',link:'',log:''},{id:'h2',name:'Bible reading plan',part:'morning',link:'youversion',log:''},{id:'h3',name:'Family time',part:'evening',link:'',log:''}],
  ...cashSample(),
  books:[{id:'b1',title:'Building a Second Brain',author:'Tiago Forte',category:'10',minutes:'420',driveLink:'',position:'0.4',summary:'A practical system for saving and reusing what you learn, so ideas turn into finished work.',usefulFor:'Organising sermon research and meeting notes.',keyPoints:'Capture only what resonates | Organise by project, not topic | Distil notes in layers | Express: ship small pieces often'}],highlights:[]}}
@@ -520,7 +522,7 @@ function row(i){
  const meta=[];if(i.leave)meta.push(`<span class="leave">Leave by ${i.leave}</span>${i.travel?` · ${i.travel} min drive`:''}`);
  if(i.place)meta.push(`<a href="${maps(i.place)}" target="_blank" rel="noopener">${esc(i.place.split(',')[0])}</a>`);
  if(i.note)meta.push(esc(i.note));
- if(i.link==='youversion')meta.push(`<a href="${esc(cfg.plan||'https://www.bible.com/reading-plans')}" target="_blank" rel="noopener">Open in YouVersion</a>`);
+ if(i.link==='youversion')meta.push(`<a href="${safeUrl(cfg.plan||'https://www.bible.com/reading-plans')}" target="_blank" rel="noopener">Open in YouVersion</a>`);
  return `<div class="row${i.done?' done':''}" data-a="item" data-k="${i.kind}" data-id="${esc(i.id)}"><button class="chk${i.kind==='habit'?' sq':''}" data-a="tick" data-k="${i.kind}" data-id="${esc(i.id)}" aria-label="Mark done">${CHECK}</button>${t}<div><div class="ttl">${i.world?`<span class="dot w-${i.world}"></span>`:''}${esc(i.title)}</div>${meta.length?`<div class="meta">${meta.join(' · ')}</div>`:''}</div><span></span></div>`}
 function claudePane(){
  openPane(`<div class="detail"><div class="dhead">${back}<span class="pill">for Claude</span></div><h1 style="font-size:26px">Hand it to Claude</h1>
@@ -540,14 +542,14 @@ function newsBrief(){
  const rows=(D.briefs||[]).filter(r=>!yes(r.void)&&r.date);if(!rows.length)return live()?'<section class="nb"><div class="nb-h"><b>News brief</b></div><p class="meta">Your morning news brief shows here after the bridge script update. Until then, open it from the Claude app.</p></section>':'<section class="nb"><div class="nb-h"><b>News brief</b></div><p class="meta">Your morning news brief shows here once your Google Sheet is connected.</p></section>';
  const day=rows.map(r=>r.date).sort().pop(),b=rows.filter(r=>r.date===day).sort((x,y)=>(+x.n||0)-(+y.n||0));
  const head=b.find(r=>r.section==='headline'),when=day===TODAY?'This morning':nice(day);
- const li=r=>`<li>${r.link?`<a href="${esc(r.link)}" target="_blank" rel="noopener">`:'<span>'}${r.tag?`<span class="tag">${esc(r.tag)}</span>`:''}${esc(r.title)}${r.link?'</a>':'</span>'}${r.summary?`<p>${esc(r.summary)}</p>`:''}</li>`;
+ const li=r=>`<li>${r.link?`<a href="${safeUrl(r.link)}" target="_blank" rel="noopener">`:'<span>'}${r.tag?`<span class="tag">${esc(r.tag)}</span>`:''}${esc(r.title)}${r.link?'</a>':'</span>'}${r.summary?`<p>${esc(r.summary)}</p>`:''}</li>`;
  const list=(sec,label,more)=>{const it=b.filter(r=>r.section===sec);if(!it.length)return'';return `<h3>${label}</h3><ol>${it.slice(0,5).map(li).join('')}</ol>${it.length>5?`<details><summary>${more} (${it.length-5})</summary><ol>${it.slice(5).map(li).join('')}</ol></details>`:''}`};
- return `<section class="nb" aria-label="News brief"><div class="nb-h"><b>News brief · ${esc(when)}</b>${head&&head.link?`<a href="${esc(head.link)}" target="_blank" rel="noopener">Full brief ›</a>`:''}</div>
+ return `<section class="nb" aria-label="News brief"><div class="nb-h"><b>News brief · ${esc(when)}</b>${head&&head.link?`<a href="${safeUrl(head.link)}" target="_blank" rel="noopener">Full brief ›</a>`:''}</div>
  ${head&&head.title?`<div class="nb-t">${esc(head.title)}</div>`:''}
  ${list('attention','Needs attention','More')}${list('id','Berita Indonesia','Lihat semua')}${list('world','World news','Show all')}</section>`}
 /* Chief of Staff (from the morning brief, briefs tab): section priority = today's priorities, section keymail = key emails. */
 function cosRows(sec){const rows=(D.briefs||[]).filter(r=>!yes(r.void)&&r.date&&r.section===sec);if(!rows.length)return {day:'',b:[]};const day=rows.map(r=>r.date).sort().pop();return {day,b:rows.filter(r=>r.date===day).sort((x,y)=>(+x.n||0)-(+y.n||0))}}
-function cosLi(r){return `<li>${r.link?`<a href="${esc(r.link)}" target="_blank" rel="noopener">`:'<span>'}${r.tag?`<span class="tag">${esc(r.tag)}</span>`:''}${esc(r.title)}${r.link?'</a>':'</span>'}${r.summary?`<p>${esc(r.summary)}</p>`:''}</li>`}
+function cosLi(r){return `<li>${r.link?`<a href="${safeUrl(r.link)}" target="_blank" rel="noopener">`:'<span>'}${r.tag?`<span class="tag">${esc(r.tag)}</span>`:''}${esc(r.title)}${r.link?'</a>':'</span>'}${r.summary?`<p>${esc(r.summary)}</p>`:''}</li>`}
 function priorities(){const {day,b}=cosRows('priority');if(!b.length)return'';
  return `<section class="nb cos" aria-label="Today's priorities"><div class="nb-h"><b>Today's priorities${day!==TODAY?' · '+esc(nice(day)):''}</b></div><ol class="cos-ol">${b.map(cosLi).join('')}</ol></section>`}
 function keyMail(){const {day,b}=cosRows('keymail');if(!b.length)return'';
@@ -563,7 +565,7 @@ function watchedMail(){
  const day=rows.map(r=>r.date).sort().pop(),b=rows.filter(r=>r.date===day).sort((x,y)=>(+x.n||0)-(+y.n||0));
  const tags=[...new Set(b.map(r=>r.tag||'Other'))];
  return `<h3 class="wm-h">Read for you · ${esc(day===TODAY?'this morning':nice(day))}</h3>`+tags.map(t=>`<p class="meta wm-t">${esc(t==='YLG'?'YLG · Lausanne · AEA':t==='Samuel'?'Samuel Sekuritas':t)}</p><div class="group emails">${b.filter(r=>(r.tag||'Other')===t).map(r=>{const act=/^action:/i.test(r.summary||'');
-  return `<details class="em"><summary><span class="em-dot${act?' imp':''}" aria-hidden="true"></span><span class="em-t"><b>${esc(r.title||'')}</b><span>${esc((r.summary||'').slice(0,90))}</span></span></summary><div class="em-b"><p class="em-g">${esc(r.summary||'')}</p>${r.link?`<div class="prow"><a class="btn y" style="text-decoration:none" href="${esc(r.link)}" target="_blank" rel="noopener">Open in Gmail</a></div>`:''}</div></details>`}).join('')}</div>`).join('')+'<h3 class="wm-h">Inbox</h3>';
+  return `<details class="em"><summary><span class="em-dot${act?' imp':''}" aria-hidden="true"></span><span class="em-t"><b>${esc(r.title||'')}</b><span>${esc((r.summary||'').slice(0,90))}</span></span></summary><div class="em-b"><p class="em-g">${esc(r.summary||'')}</p>${r.link?`<div class="prow"><a class="btn y" style="text-decoration:none" href="${safeUrl(r.link)}" target="_blank" rel="noopener">Open in Gmail</a></div>`:''}</div></details>`}).join('')}</div>`).join('')+'<h3 class="wm-h">Inbox</h3>';
 }
 /* Email list: tap a row to open the gist of that email. */
 function emailList(){
@@ -573,7 +575,7 @@ function emailList(){
   return `<details class="em"><summary><span class="em-dot${m.important?' imp':''}" aria-hidden="true"></span><span class="em-t"><b>${esc(m.from||'Unknown sender')}</b><span>${esc(m.subject||'(no subject)')}</span></span><span class="em-w">${esc(when(m.date))}${m.count>1?` · ${m.count}`:''}${m.files&&m.files.length?' 📎':''}</span></summary>
   <div class="em-b">${m.gist?`<p class="em-g">${esc(m.gist)}</p>`:'<p class="meta">Update the bridge script to see what each email says here.</p>'}
   ${m.files&&m.files.length?`<p class="meta">Attached: ${m.files.map(esc).join(', ')}</p>`:''}
-  <div class="prow">${m.link?`<a class="btn y" style="text-decoration:none" href="${esc(m.link)}" target="_blank" rel="noopener">Open in Gmail</a>`:''}<a class="btn" style="text-decoration:none;color:inherit" href="https://claude.ai/new?q=${encodeURIComponent(ask)}" target="_blank" rel="noopener">Ask Claude</a><button class="btn" data-a="emtask" data-v="${i}">Make a task</button></div></div></details>`});
+  <div class="prow">${m.link?`<a class="btn y" style="text-decoration:none" href="${safeUrl(m.link)}" target="_blank" rel="noopener">Open in Gmail</a>`:''}<a class="btn" style="text-decoration:none;color:inherit" href="https://claude.ai/new?q=${encodeURIComponent(ask)}" target="_blank" rel="noopener">Ask Claude</a><button class="btn" data-a="emtask" data-v="${i}">Make a task</button></div></div></details>`});
  return `${keyMail()}${watchedMail()}<div class="group emails">${rows.length?rows.join(''):'<div class="empty">No unread email. Inbox clear.</div>'}</div>${BRIEF.unread>L.length?`<p class="samp">${BRIEF.unread} unread in total. <a href="https://mail.google.com/mail/u/0/#inbox" target="_blank" rel="noopener">Open Gmail</a></p>`:''}`;
 }
 function today(){
@@ -590,13 +592,13 @@ function today(){
  ${tsec('glance','<h2>At a glance</h2>',`<section class="brief" aria-label="Morning brief">
   <div><b>Next</b><div class="big">${next?(next.leave?'Leave '+next.leave:next.time):'Free'}</div><p>${next?esc(next.title)+(next.travel?` · ${next.travel} min from ${esc(next.from==='home'?'home':next.from)}`:''):'Nothing else on the calendar'}</p></div>
   <div><b>Today</b><p>${items.filter(i=>i.kind==='event').length} events · ${items.filter(i=>i.kind==='task'&&!i.done).length} tasks · ${over.length} overdue${wc.length?` · ${wc.length} with Claude`:''}</p><p style="margin-top:6px">${bd.length?'Birthdays: '+bd.slice(0,4).join(', '):'No birthdays this week'}</p></div>
-  <div><b>Email</b>${BRIEF?`<p>${BRIEF.unread} unread in inbox</p>${BRIEF.important.length?`<p style="margin-top:6px"><strong>Needs you:</strong> ${BRIEF.important.slice(0,3).map(m=>m.link?`<a href="${esc(m.link)}" target="_blank" rel="noopener">${esc(m.subject)}</a>`:esc(m.subject)).join('; ')}</p>`:''}`:'<p>Loading…</p>'}</div>
+  <div><b>Email</b>${BRIEF?`<p>${BRIEF.unread} unread in inbox</p>${BRIEF.important.length?`<p style="margin-top:6px"><strong>Needs you:</strong> ${BRIEF.important.slice(0,3).map(m=>m.link?`<a href="${safeUrl(m.link)}" target="_blank" rel="noopener">${esc(m.subject)}</a>`:esc(m.subject)).join('; ')}</p>`:''}`:'<p>Loading…</p>'}</div>
  </section>${priorities()}`)}
- ${tsec('verse','<h2>Verse of the day</h2>',`${VERSE&&VERSE.text?`<a class="verse" href="${esc(VERSE.link||'https://www.bible.com/verse-of-the-day')}" target="_blank" rel="noopener">${VERSE.image?`<img src="${esc(VERSE.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<span><q>${esc(VERSE.text)}</q><b>${esc(VERSE.ref||'')}</b></span></a>`:VERSE&&VERSE.err&&VERSE.err!=='old'?`<p class="meta" style="margin-top:12px">Verse of the Day: ${esc(VERSE.err)}</p>`:''}`)}
+ ${tsec('verse','<h2>Verse of the day</h2>',`${VERSE&&VERSE.text?`<a class="verse" href="${safeUrl(VERSE.link||'https://www.bible.com/verse-of-the-day')}" target="_blank" rel="noopener">${VERSE.image?`<img src="${esc(VERSE.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<span><q>${esc(VERSE.text)}</q><b>${esc(VERSE.ref||'')}</b></span></a>`:VERSE&&VERSE.err&&VERSE.err!=='old'?`<p class="meta" style="margin-top:12px">Verse of the Day: ${esc(VERSE.err)}</p>`:''}`)}
  ${tsec('news','<h2>News brief</h2>',newsBrief())}
  ${tsec('withclaude',`<h2>With Claude <span class="n">${wc.length}</span></h2>`,`${grp(wc.map(row),'Nothing unfinished between us.')}<p class="samp">Our projects that aren't finished yet. Claude updates this list every night; tick one when it's done.</p>`)}
  ${tsec('email',`<h2>Email <span class="n">${BRIEF?BRIEF.unread:''}</span></h2>`,emailList())}
- ${tsec('links','<h2>Quick links</h2>',`<div class="links"><button class="lk" data-a="go" data-v="sermons"><i style="background:#ffd60a"></i>Sermon map</button><a class="lk" href="https://www.bible.com/verse-of-the-day" target="_blank" rel="noopener"><i style="background:#c4262e"></i>Verse of the Day</a><a class="lk" href="${esc(cfg.plan||'https://www.bible.com/reading-plans')}" target="_blank" rel="noopener"><i style="background:#c4262e"></i>My reading plan</a><a class="lk" href="${esc(cfg.playlist||worshipMix())}" target="_blank" rel="noopener" data-worship="1"><i style="background:#ff0033"></i>Worship playlist</a></div>`)}
+ ${tsec('links','<h2>Quick links</h2>',`<div class="links"><button class="lk" data-a="go" data-v="sermons"><i style="background:#ffd60a"></i>Sermon map</button><a class="lk" href="https://www.bible.com/verse-of-the-day" target="_blank" rel="noopener"><i style="background:#c4262e"></i>Verse of the Day</a><a class="lk" href="${safeUrl(cfg.plan||'https://www.bible.com/reading-plans')}" target="_blank" rel="noopener"><i style="background:#c4262e"></i>My reading plan</a><a class="lk" href="${safeUrl(cfg.playlist||worshipMix())}" target="_blank" rel="noopener" data-worship="1"><i style="background:#ff0033"></i>Worship playlist</a></div>`)}
  ${tsec('cash','<h2>Cashbook</h2>',`${(()=>{const[a,b]=periodRange('month');const mt=totals(D.cash_entries.filter(e=>!yes(e.void)&&e.date>=a&&e.date<=b));const td=totals(D.cash_entries.filter(e=>!yes(e.void)&&e.date===TODAY));return `<button class="mcard" data-a="go" data-v="money"><span class="mci"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1.5"/></svg></span><span class="mct"><b>Cashbook</b><span>Today: <em class="pos">+${rp(td.i).replace('Rp ','')}</em> <em class="neg">−${rp(td.o).replace('Rp ','')}</em> · This month net <em class="${mt.net<0?'neg':'pos'}">${rp(mt.net)}</em></span></span><span class="mcgo">›</span></button>`})()}`)}
  ${['morning','noon','evening'].map(p=>tsec(p,`<h2>${p==='noon'?'Afternoon':p[0].toUpperCase()+p.slice(1)}</h2>`,grp(items.filter(i=>i.part===p).map(row),'Nothing planned.'))).join('')}
  ${tsec('overdue',`<h2 style="color:${over.length?'var(--red)':'inherit'}">Overdue <span class="n">${over.length}</span>${over.length?'<button class="btn link act" data-a="fresh">Fresh start</button>':''}</h2>`,`${grp(over.map(row),'All caught up.')}`)}
@@ -733,7 +735,7 @@ function versePanel(qr,all){
 let VP=null;
 /* NotebookLM notebooks (notebooks tab) that cover a book or passage. */
 function notebooksFor(q){const b=q.split('.')[0];return (D.notebooks||[]).filter(n=>!yes(n.void)&&(String(n.books||'').split(/\s+/).includes(b)||String(n.refs||'').split(/\s+/).some(r=>r&&refMatch(r,q)))).sort((a,c)=>(String(c.refs||'').split(/\s+/).some(r=>r&&refMatch(r,q)>=2)?1:0)-(String(a.refs||'').split(/\s+/).some(r=>r&&refMatch(r,q)>=2)?1:0))}
-function nbBlock(q){const L=notebooksFor(q);if(!L.length)return'';return `<details class="vsec"${L.length<4?' open':''}><summary>Your NotebookLM notebooks <span class="n">${L.length}</span></summary><div class="group">${L.map(n=>`<a class="vrow" href="${esc(n.url)}" target="_blank" rel="noopener"><b>${esc(n.title)}</b><span class="vf">${esc(n.kind||'')}${n.topics?' · '+esc(n.topics):''}</span></a>`).join('')}</div><div class="prow" style="margin-top:8px"><button class="btn" data-a="nbask" data-v="${esc(q)}">Ask my notebooks</button></div></details>`}
+function nbBlock(q){const L=notebooksFor(q);if(!L.length)return'';return `<details class="vsec"${L.length<4?' open':''}><summary>Your NotebookLM notebooks <span class="n">${L.length}</span></summary><div class="group">${L.map(n=>`<a class="vrow" href="${safeUrl(n.url)}" target="_blank" rel="noopener"><b>${esc(n.title)}</b><span class="vf">${esc(n.kind||'')}${n.topics?' · '+esc(n.topics):''}</span></a>`).join('')}</div><div class="prow" style="margin-top:8px"><button class="btn" data-a="nbask" data-v="${esc(q)}">Ask my notebooks</button></div></details>`}
 function askNotebooks(q,question){const L=notebooksFor(q);if(!L.length){say('No notebooks cover '+refLabel(q)+' yet.');return}const lab=refLabel(q);
  const pr=`Please use Claude in Chrome on my laptop to ask my NotebookLM notebooks about ${lab}${question?': '+question:''}.\n\nNotebooks to ask, one at a time:\n${L.map(n=>'- '+n.title+' — '+n.url).join('\n')}\n\nAsk each one: key verses, explanation from its sources, illustrations, and applications for ${lab}. Then give me one combined answer in Bahasa Indonesia, saying which notebook said what. Commentary lines are NotebookLM's paraphrases: no direct quotes or page numbers unless I check them in the book.`;
  D.tasks.push({id:uid(),title:'Ask my NotebookLM notebooks about '+lab+(question?': '+question:''),world:'church',date:'',part:'morning',status:'',for:'claude',type:'task',notes:pr,void:'',created:TODAY,updated:TODAY});touch('tasks');
@@ -834,7 +836,7 @@ async function notePane(n){
   <div class="prow" style="margin-bottom:12px"><button class="btn" data-x="sortcheck">Move checked to bottom</button><button class="btn" data-x="uncheck">Uncheck all</button></div>
   ${backlinks(n)}
   <div class="field"><label>Sections</label><div id="nsecs" class="chips" style="flex-wrap:wrap"></div></div>
-  <div class="prow"><button class="btn" data-a="nvoid" data-id="${esc(n.id)}">Move to Recently Deleted</button></div><p class="meta" style="margin-top:8px">Edited ${nice(n.date)}${n.driveLink?` · <a href="${esc(n.driveLink)}" target="_blank" rel="noopener">Open file in Drive</a>`:''}</p></div>
+  <div class="prow"><button class="btn" data-a="nvoid" data-id="${esc(n.id)}">Move to Recently Deleted</button></div><p class="meta" style="margin-top:8px">Edited ${nice(n.date)}${n.driveLink?` · <a href="${safeUrl(n.driveLink)}" target="_blank" rel="noopener">Open file in Drive</a>`:''}</p></div>
  <div class="ed" id="ed" contenteditable="true" spellcheck="true">${BODY[n.id]??'<p class="meta">Loading…</p>'}</div>
  <div class="ndock">
   <div class="fmt" id="fmt" hidden>
@@ -937,7 +939,7 @@ async function notePane(n){
    if(!live()){say('Connect your Google Sheet first to attach files.');return}
    if(file.size>20e6){say('That file is over 20 MB. Put it in Drive and paste the link instead.');return}
    say('Uploading '+file.name+'…');const j=await post({action:'attach',name:file.name,mime:file.type||'application/octet-stream',data:await fileB64(file)});
-   restoreRange();document.execCommand('insertHTML',false,`<a class="att" href="${esc(j.url)}" target="_blank" rel="noopener" contenteditable="false">📎 ${esc(file.name)}</a>&nbsp;`);changed();say('File attached. It is saved in Drive.')}
+   restoreRange();document.execCommand('insertHTML',false,`<a class="att" href="${safeUrl(j.url)}" target="_blank" rel="noopener" contenteditable="false">📎 ${esc(file.name)}</a>&nbsp;`);changed();say('File attached. It is saved in Drive.')}
   catch(err){say(/Unknown action/.test(err.message)?'Attaching files needs the updated bridge script. Photos already work.':"Couldn't attach: "+err.message)}};
  $('#attach').onchange=onFile;$('#scan').onchange=onFile;
 }
@@ -973,7 +975,7 @@ async function toggleRec(btn,n,ed,changed){
  mrec.onstop=async()=>{const r=mrec;mrec=null;stream.getTracks().forEach(t=>t.stop());if(sr){sr.onend=null;try{sr.stop()}catch(x){}}micBtn&&micBtn.classList.remove('rec');
   const secs=Math.round((Date.now()-t0)/1000),len=`${Math.floor(secs/60)}:${pad(secs%60)}`;const type=r.mimeType||chunks[0]&&chunks[0].type||'audio/webm';const blob=new Blob(chunks,{type});const ext=/mp4|aac|m4a/.test(type)?'m4a':/ogg/.test(type)?'ogg':'webm';
   const name=`Recording ${TODAY} ${hm(new Date()).replace(':','.')}.${ext}`;let html='';
-  try{if(!live())throw new Error('offline');say('Saving recording to Drive…');const j=await post({action:'attach',name,mime:type,data:await fileB64(blob)});html=`<div class="aud" contenteditable="false"><a href="${esc(j.url)}" target="_blank" rel="noopener">▶︎ Recording · ${len}</a><span>Saved in Drive</span></div>`}
+  try{if(!live())throw new Error('offline');say('Saving recording to Drive…');const j=await post({action:'attach',name,mime:type,data:await fileB64(blob)});html=`<div class="aud" contenteditable="false"><a href="${safeUrl(j.url)}" target="_blank" rel="noopener">▶︎ Recording · ${len}</a><span>Saved in Drive</span></div>`}
   catch(err){if(blob.size<4e6){const url=await new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.readAsDataURL(blob)});html=`<div class="aud" contenteditable="false"><audio controls src="${url}"></audio><span>Recording · ${len}</span></div>`}else{say("That recording is too long to keep here until the bridge script is updated.");return}}
   html+=tr.trim()?`<h3 data-collapsed="1">Transcript</h3><p>${esc(tr.trim())}</p>`:'';
   const rb=document.querySelector('#amenu [data-f=rec]');if(rb)rb.textContent='Record audio';
@@ -1079,7 +1081,7 @@ function bookDetail(b){const pts=String(b.keyPoints||'').split(/\n|\s\|\s/).map(
  ${pts.length?`<h4>Key points</h4><ul>${pts.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
  <div class="prow bact"><button class="btn y" data-a="read" data-id="${esc(b.id)}">${pos?'Continue reading · '+pos+'%':'Read'}</button>
  <details class="bmore"><summary class="btn">More <span aria-hidden="true">▾</span></summary><div class="bmenu">
- ${lk?`<a href="${esc(lk)}" target="_blank" rel="noopener">Open in Google Drive</a>`:''}
+ ${lk?`<a href="${safeUrl(lk)}" target="_blank" rel="noopener">Open in Google Drive</a>`:''}
  <button data-a="book" data-id="${esc(b.id)}">Progress &amp; highlights</button>
  <button data-a="paper" data-id="${esc(b.id)}">${papersOf(b).length?'Papers ('+papersOf(b).length+')':'Add to a paper'}</button>
  <button data-a="btags" data-id="${esc(b.id)}">${btagsOf(b).length?'Tags ('+btagsOf(b).length+')':'Add tags'}</button>
@@ -1147,7 +1149,7 @@ function library(){
 function bookPane(b){
  const hl=D.highlights.filter(h=>h.bookId===b.id&&!yes(h.void)&&(!h.kind||h.kind==='highlight'));
  openPane(`<div class="detail"><div class="dhead">${back}</div><h1 style="font-size:26px">${esc(b.title)}</h1><p class="sub">${esc(b.author)}</p>
- <button class="btn y" data-a="read" data-id="${esc(b.id)}" style="margin:0 8px 16px 0">Read in HQ</button>${bookLink(b)?`<a class="btn" style="text-decoration:none;display:inline-block;margin-bottom:16px" href="${esc(bookLink(b))}" target="_blank" rel="noopener">Open in Google Drive</a>`:''}
+ <button class="btn y" data-a="read" data-id="${esc(b.id)}" style="margin:0 8px 16px 0">Read in HQ</button>${bookLink(b)?`<a class="btn" style="text-decoration:none;display:inline-block;margin-bottom:16px" href="${safeUrl(bookLink(b))}" target="_blank" rel="noopener">Open in Google Drive</a>`:''}
  <div class="field"><label for="bk-p">Progress: <span id="bk-v">${Math.round((Number(b.position)||0)*100)}%</span></label><input type="range" id="bk-p" min="0" max="100" value="${Math.round((Number(b.position)||0)*100)}"></div>
  <h2>Highlights <span class="n">${hl.length}</span></h2>${grp(hl.map(h=>`<div class="row nt"><span class="dot m-${esc(h.colour||'y')}" style="width:10px;height:10px"></span><div><div class="ttl" style="font-family:'Source Serif 4',Georgia,serif">“${esc(h.passage)}”</div>${h.note?`<div class="meta">${esc(h.note)}</div>`:''}</div><span></span></div>`),'None yet.')}
  <h2>Add a highlight</h2><div class="field"><textarea id="hl-t" rows="3" placeholder="Paste or type the passage" aria-label="Passage"></textarea></div><div class="field"><input type="text" id="hl-n" placeholder="Your note (optional)" aria-label="Note"></div>
@@ -1217,7 +1219,7 @@ function entryPane(e,bk,type){
  <div class="field"><label for="e-c">Category</label><input type="text" id="e-c" list="e-cl" value="${esc(e.category)}" placeholder="${e.type==='in'?'Income, Top up, Offering…':'Food, Transport, Events…'}"><datalist id="e-cl">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>
  <div class="field"><label>Payment mode</label><div class="chips" style="flex-wrap:wrap">${modes.map(m=>`<button type="button" class="chip" data-em="${esc(m)}" aria-pressed="${e.mode===m}">${esc(m)}</button>`).join('')}</div></div>
  <div class="field"><label for="e-p">Paid to / received from (optional)</label><input type="text" id="e-p" list="e-pl" value="${esc(e.party)}"><datalist id="e-pl">${D.people.filter(p=>!yes(p.void)).map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist></div>
- <div class="field"><label>Bill or receipt</label>${e.attachment?`<a class="btn" style="text-decoration:none;display:inline-block" href="${esc(e.attachment)}" target="_blank" rel="noopener">Open bill</a>`:''}<label class="btn" style="display:inline-block;margin-left:6px">${e.attachment?'Replace':'Attach photo'}<input type="file" id="e-f" accept="image/*,application/pdf" hidden></label> <span class="meta" id="e-fs"></span></div>
+ <div class="field"><label>Bill or receipt</label>${e.attachment?`<a class="btn" style="text-decoration:none;display:inline-block" href="${safeUrl(e.attachment)}" target="_blank" rel="noopener">Open bill</a>`:''}<label class="btn" style="display:inline-block;margin-left:6px">${e.attachment?'Replace':'Attach photo'}<input type="file" id="e-f" accept="image/*,application/pdf" hidden></label> <span class="meta" id="e-fs"></span></div>
  <div class="prow" style="margin-top:8px"><button class="btn y" id="e-save">Save</button>${isNew?'<button class="btn" id="e-more">Save and add another</button>':`<button class="btn" id="e-void">Remove entry</button>`}</div>
  <p class="samp">${isNew?'':'Removed entries stay in the Sheet marked void, so the history is never lost.'}</p></div>`);
  let mode=e.mode,typ=e.type,att=e.attachment;
