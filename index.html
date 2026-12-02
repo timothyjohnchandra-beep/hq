@@ -404,7 +404,7 @@ const CHECK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const ls={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
 /* ---------- state ---------- */
-const VERSION='39 · 2 Dec 2026';
+const VERSION='40 · 2 Dec 2026';
 const TABS=['tasks','people','notes_index','places','habits','books','highlights','cashbooks','cash_entries','briefs','reading_log','sermons','notebooks'];
 let cfg=ls.get('hq-cfg',{});
 const live=()=>!!(cfg.url&&cfg.token);
@@ -824,8 +824,14 @@ async function driveImgs(root){
   catch(e){im.removeAttribute('src');im.alt='Picture could not load ('+(/Unknown action/.test(e.message)?'the bridge script needs updating':e.message)+')';im.classList.add('imgerr')}
  }
 }
-const cleanAI=h=>{const t=document.createElement('template');t.innerHTML=String(h).replace(/^\s*```(html)?|```\s*$/g,'');t.content.querySelectorAll('script,style,iframe,object,embed,link,meta,form').forEach(x=>x.remove());
- t.content.querySelectorAll('*').forEach(x=>[...x.attributes].forEach(a=>{if(/^on/i.test(a.name)||(/^(href|src)$/i.test(a.name)&&/^\s*javascript:/i.test(a.value)))x.removeAttribute(a.name)}));return t.innerHTML.trim()};
+/* Gemini's answer is data, not trusted HTML (security rules, 2 Dec 2026): drop active elements, on* attributes, srcdoc,
+   and any link or source that isn't http(s), mailto, tel, sms, relative, or a data: picture. */
+const cleanAI=h=>{const t=document.createElement('template');t.innerHTML=String(h).replace(/^\s*```(html)?|```\s*$/g,'');
+ t.content.querySelectorAll('script,style,iframe,frame,frameset,object,embed,applet,link,meta,base,form,input,button,textarea,select,svg,math,template,noscript').forEach(x=>x.remove());
+ const okUrl=(v,img)=>{v=String(v).replace(/[\u0000-\u0020]/g,'');const sc=/^([a-z][a-z0-9+.-]*):/i.exec(v);return !sc||/^(https?|mailto|tel|sms)$/i.test(sc[1])||(img&&/^data:image\/(png|jpe?g|gif|webp);/i.test(v))};
+ t.content.querySelectorAll('*').forEach(x=>[...x.attributes].forEach(a=>{const n=a.name.toLowerCase();
+  if(/^on/.test(n)||n==='srcdoc'||n==='formaction'||n==='srcset'||((n==='href'||n==='src'||n==='action'||n==='xlink:href'||n==='poster'||n==='background')&&!okUrl(a.value,n==='src'&&x.tagName==='IMG')))x.removeAttribute(a.name)}));
+ return t.innerHTML.trim()};
 const edHTML=ed=>{if(!ed.querySelector('img[data-drive]'))return ed.innerHTML;const c=ed.cloneNode(true);c.querySelectorAll('img[data-drive]').forEach(i=>{i.setAttribute('src',i.dataset.drive);i.removeAttribute('data-drive');i.classList.remove('imgerr');i.removeAttribute('alt')});return c.innerHTML};
 async function notePane(n){
  if(!n)return;
