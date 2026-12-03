@@ -7,7 +7,7 @@
 const SHEET_ID = 'PASTE_SHEET_ID_HERE';            // fallback only; Script property SHEET_ID wins
 const TOKEN = 'PASTE_YOUR_SECRET_TOKEN_HERE';      // fallback only; Script property HQ_TOKEN wins
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VERSION = '2026-12-02 12.00'; // shown in HQ › Settings, so you can tell which copy is deployed
+const SCRIPT_VERSION = '2026-12-03 15.00'; // shown in HQ › Settings, so you can tell which copy is deployed
 const ROOT_FOLDER = 'Claude';      // everything HQ creates lives inside this Drive folder
 const NOTES_FOLDER = 'HQ Notes';
 const BUFFER_MIN = 10;               // extra minutes added before every leave-by time
@@ -546,7 +546,7 @@ function geminiJson_(key, models, prompt, deadline, slow) {   // deadline (ms) a
   const props = PropertiesService.getScriptProperties(), bad = JSON.parse(props.getProperty('geminiBad') || '{}');
   slow = slow || {};
   const noThink = JSON.parse(props.getProperty('geminiNoThink') || '{}');   // models that reject the thinking setting
-  const bodyFor = m => ({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: Object.assign({ temperature: 0.2, responseMimeType: 'application/json' },
+  const bodyFor = m => ({ contents: [{ role: 'user', parts: Array.isArray(prompt) ? prompt : [{ text: prompt }] }], generationConfig:   /* prompt = text, or parts (text + a PDF) */ Object.assign({ temperature: 0.2, responseMimeType: 'application/json' },
     noThink[m] ? {} : { thinkingConfig: { thinkingLevel: 'low' } }) });   // little thinking = quick answers, well inside Google's 6-minute limit
   let last = '', tried = 0;
   for (const model of models) {
@@ -682,6 +682,114 @@ function setupGeminiSermons() {   // one hourly job: index with Gemini, then mov
   ScriptApp.getProjectTriggers().filter(t => ['sortSermons', 'indexSermonsGemini'].indexOf(t.getHandlerFunction()) >= 0).forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('indexSermonsGemini').timeBased().everyHours(1).create();
   return indexSermonsGemini();
+}
+
+/* ---------- Library summaries by Gemini (Timothy, 3 Dec 2026) ----------
+   Hourly: every live books row with no summary (or category 00) goes to Gemini with the opening of the book itself
+   (EPUB text, or the whole PDF when it is under 8 MB), so it summarises what the book says rather than guessing.
+   Gemini writes summary, usefulFor, keyPoints and, for 00 books, a category (the file then moves to that Library folder,
+   only if it sits in a Library category folder and Timothy owns it). It never overwrites a summary already there.
+   If Gemini can't tell what a book says, the row stays empty, is retried only after 30 days (booksTried), and
+   Claude's daily "Library: book summaries" task picks it up. When nothing is waiting a run takes ~2 s. */
+const BOOK_CATS = LIB_FOLDERS.filter(n => /^(0[1-9]|1[0-4]) /.test(n));
+function epubText_(blob, max) {   // readable text of the first chapters, in reading order
+  const files = Utilities.unzip(blob.setContentType('application/zip')), byName = {};
+  files.forEach(f => byName[f.getName()] = f);
+  let order = [];
+  try {
+    const opfPath = /full-path="([^"]+)"/.exec(byName['META-INF/container.xml'].getDataAsString())[1], base = opfPath.replace(/[^/]*$/, '');
+    const opf = byName[opfPath].getDataAsString(), href = {};
+    (opf.match(/<item\b[^>]*>/g) || []).forEach(t => { const id = /\bid="([^"]+)"/.exec(t), h = /\bhref="([^"]+)"/.exec(t); if (id && h) href[id[1]] = base + decodeURIComponent(h[1].split('#')[0]); });
+    (opf.match(/<itemref\b[^>]*>/g) || []).forEach(t => { const m = /idref="([^"]+)"/.exec(t); if (m && href[m[1]]) order.push(href[m[1]]); });
+  } catch (e) { /* no usable OPF: fall back to file names */ }
+  if (!order.length) order = Object.keys(byName).filter(n => /\.x?html?$/i.test(n)).sort();
+  let out = '';
+  for (const n of order) {
+    const f = byName[n]; if (!f) continue;
+    const t = f.getDataAsString().replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/&#?\w+;/g, ' ').replace(/\s+/g, ' ').trim();
+    if (t.length < 400) continue;   // cover, title page, short front matter
+    out += t.slice(0, 5000) + '\n\n';   // a little of several early chapters shows more of the book than all of chapter 1
+    if (out.length >= max) break;
+  }
+  return out.slice(0, max);
+}
+function bookPrompt_(title, author, cat, kind, text) {
+  return [
+    'You write Library notes for Timothy, Executive Pastor of GPKdI BCC (Jakarta) and a company director. He reads theology, Bible commentaries, leadership, business and personal-growth books, and preaches to adults and youth.',
+    'Answer with ONE JSON object only. Keys: known, category, summary, usefulFor, keyPoints.',
+    'known: true only if you can tell what this exact book says, from the book text given or from sure knowledge of this exact title and author. If not, known = false and every other value "". Never invent.',
+    'category: the two-digit code that fits best, one of: ' + BOOK_CATS.join('; ') + '. A commentary goes by its Bible book (01 or 02).',
+    'summary: 2-3 sentences in plain, warm English, in your own words: what the book is and its main argument or story. For a commentary: which Bible book, the series, its approach and strengths.',
+    'usefulFor: one line on who or what it helps Timothy with, e.g. "Preaching through Exodus; background on the plagues", "Coaching department heads on accountability", "Youth talks on identity". For fiction, say it is leisure reading and any theme worth noticing.',
+    'keyPoints: 3-5 short points separated by " | ".',
+    'Never copy sentences from the book, its blurb or a store page; paraphrase everything.',
+    '',
+    'Title: ' + title, 'Author: ' + (author || 'unknown'), 'Current category: ' + (cat || '00'), 'File: ' + kind,
+    text ? 'Opening pages of the book (for your understanding only, do not quote):\n' + text : (kind === 'pdf attached' ? 'The book is attached as a PDF.' : 'No book text could be read; rely only on sure knowledge of this exact book.')
+  ].join('\n');
+}
+function moveBookFile_(f, code, me) {   // only from Claude/Library/<category>; never from [Teaching], Papers or someone else's file
+  if (!f) return 'no Drive file';
+  if (f.getOwner() && f.getOwner().getEmail() !== me) return 'not your file, left in place';
+  const libId = sub_(rootFolder_(), 'Library').getId();
+  let inLib = false;
+  const ps = f.getParents();
+  while (ps.hasNext()) { const p = ps.next(); if (!/^\d\d /.test(p.getName())) continue; const gp = p.getParents(); while (gp.hasNext()) if (gp.next().getId() === libId) inLib = true; }
+  if (!inLib) return 'outside the Library folders, left in place';
+  f.moveTo(libFolder_(code)); return 'moved';
+}
+function summarizeBooksGemini() {
+  const props = PropertiesService.getScriptProperties(), key = props.getProperty('GEMINI_KEY');
+  if (!key) throw new Error('No Gemini key yet. Run setGeminiKey first.');
+  const started = Date.now(), deadline = started + 290000, T = () => Math.round((Date.now() - started) / 1000) + 's ';
+  const tried = JSON.parse(props.getProperty('booksTried') || '{}');
+  const v = sheet_('books').getDataRange().getDisplayValues(), h = v[0], c = k => h.indexOf(k);
+  const pad = x => { x = String(x || '').trim(); return /^\d{1,2}$/.test(x) ? ('0' + x).slice(-2) : '00'; };
+  const todo = v.slice(1).filter(r => r[0] && !r[c('void')] && (!r[c('summary')] || pad(r[c('category')]) === '00')
+    && !(tried[r[0]] && Date.now() - tried[r[0]] < 30 * 864e5));
+  if (!todo.length) { Logger.log('No books waiting for a summary.'); return ['No books waiting for a summary.']; }
+  const all = geminiModels_(key), models = all.filter(n => /lite/.test(n)).concat(all.filter(n => !/lite/.test(n)));
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), me = Session.getEffectiveUser().getEmail(), slow = {}, log = [];
+  const str = x => String(x == null ? '' : Array.isArray(x) ? x.join(' | ') : x).trim();
+  Logger.log(T() + todo.length + ' books waiting. Models: ' + models.join(', '));
+  let done = 0, left = 0, stop = false;
+  for (const r of todo) {
+    if (stop || done >= 20 || Date.now() > deadline - 60000) { left++; continue; }   // the next hour carries on
+    const id = r[0], title = r[c('title')], cat = pad(r[c('category')]), hasSum = !!r[c('summary')];
+    try {
+      let f = null, text = '', pdf = '', kind = 'none';
+      try { f = DriveApp.getFileById(id); } catch (e) { /* rows added in the app have no Drive file */ }
+      if (f) {
+        const mime = f.getMimeType(), size = f.getSize(), name = f.getName();
+        if (/epub/.test(mime) || /\.epub$/i.test(name)) { kind = 'epub'; if (size < 60e6) try { text = epubText_(f.getBlob(), 24000); } catch (e) { Logger.log('  could not open EPUB: ' + e.message); } }
+        else if (/pdf/.test(mime) || /\.pdf$/i.test(name)) { kind = 'pdf'; if (size < 8e6) { pdf = Utilities.base64Encode(f.getBlob().getBytes()); kind = 'pdf attached'; } }
+        else kind = mime;
+      }
+      const prompt = bookPrompt_(title, r[c('author')], cat, kind, text);
+      const o = geminiJson_(key, models, pdf ? [{ text: prompt }, { inline_data: { mime_type: 'application/pdf', data: pdf } }] : prompt, deadline, slow); done++;
+      const known = o.known === true || String(o.known).toLowerCase() === 'true';
+      const m = /\d{1,2}/.exec(str(o.category)), code = m ? ('0' + m[0]).slice(-2) : '';
+      const fields = {}, notes = [];
+      if (known && cat === '00' && BOOK_CATS.some(n => n.indexOf(code + ' ') === 0)) {
+        fields.category = code;
+        try { notes.push('→ ' + code + ' (' + moveBookFile_(f, code, me) + ')'); } catch (e) { notes.push('→ ' + code + ' (could not move: ' + (e.message || e) + ')'); }
+      }
+      const sum = str(o.summary), kp = str(o.keyPoints);
+      if (known && !hasSum && sum && kp) { Object.assign(fields, { summary: sum, usefulFor: str(o.usefulFor), keyPoints: kp }); notes.push('summary written' + (text ? ' from the EPUB' : pdf ? ' from the PDF' : '')); }
+      if (Object.keys(fields).length) { fields.updated = today; patchRow_('books', id, fields); }
+      if (!fields.summary && !hasSum || !known) { tried[id] = Date.now(); props.setProperty('booksTried', JSON.stringify(tried)); notes.push("couldn't verify, left for Claude"); }
+      log.push(title + ': ' + notes.join(', ')); Logger.log(T() + log[log.length - 1]);
+      Utilities.sleep(2000);   // stay inside Gemini's free-tier rate limit
+    } catch (e) { log.push('Failed: ' + title + ' – ' + (e.message || e)); Logger.log(T() + log[log.length - 1]); if (/busy|quota|key|out of time/i.test(e.message || '')) { stop = true; left++; } }
+  }
+  log.push(done + ' books sent to Gemini, ' + left + ' left for the next hour.'); Logger.log(T() + log[log.length - 1]);
+  return log;
+}
+function setupGeminiBooks() {   // hourly; quick when nothing is waiting
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'summarizeBooksGemini').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('summarizeBooksGemini').timeBased().everyHours(1).create();
+  return summarizeBooksGemini();
 }
 
 /** Change a few cells of one row (found by id) without rewriting the tab. Used for reading position. */
@@ -1031,7 +1139,7 @@ function countNotes() {
 /* ---------- Housekeeping (26 Nov 2026) ----------
    Removes Script properties that only one-time fixes used (fix1-… for every imported note, autoNotesStep, a forced
    GEMINI_MODEL) and the finished autoNotes timer. Keeps everything the bridge and the bot still need. Safe to run again. */
-const KEEP_PROPS = /^(SHEET_ID|tgAwake|tgDaily|HQ_TOKEN|GEMINI_KEY|TELEGRAM_TOKEN|TELEGRAM_CHAT|TELEGRAM_USER|FIREFLIES_KEY|FIREFLIES_DELETE|tgOffset|tgBriefSent|tgFollowSent|tgRecapSent|tgGroups|booksCopied|booksSince|ffDone|sermonsMoved|csDone|geminiModels|geminiGood|geminiBad|geminiNoThink|(bak|day)_.+)$/;
+const KEEP_PROPS = /^(SHEET_ID|tgAwake|tgDaily|HQ_TOKEN|GEMINI_KEY|TELEGRAM_TOKEN|TELEGRAM_CHAT|TELEGRAM_USER|FIREFLIES_KEY|FIREFLIES_DELETE|tgOffset|tgBriefSent|tgFollowSent|tgRecapSent|tgGroups|booksCopied|booksSince|ffDone|sermonsMoved|csDone|geminiModels|geminiGood|geminiBad|geminiNoThink|booksTried|(bak|day)_.+)$/;
 function cleanupProperties() {
   const p = PropertiesService.getScriptProperties(), all = p.getProperties(), gone = [];
   Object.keys(all).forEach(k => { if (!KEEP_PROPS.test(k)) { p.deleteProperty(k); gone.push(k); } });
