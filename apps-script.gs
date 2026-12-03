@@ -7,7 +7,7 @@
 const SHEET_ID = 'PASTE_SHEET_ID_HERE';            // fallback only; Script property SHEET_ID wins
 const TOKEN = 'PASTE_YOUR_SECRET_TOKEN_HERE';      // fallback only; Script property HQ_TOKEN wins
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VERSION = '2026-12-03 15.00'; // shown in HQ › Settings, so you can tell which copy is deployed
+const SCRIPT_VERSION = '2026-12-03 16.00'; // shown in HQ › Settings, so you can tell which copy is deployed
 const ROOT_FOLDER = 'Claude';      // everything HQ creates lives inside this Drive folder
 const NOTES_FOLDER = 'HQ Notes';
 const BUFFER_MIN = 10;               // extra minutes added before every leave-by time
@@ -352,6 +352,7 @@ const RULES = [
   ['14', /history|politic|econom|world order|nations|capital in|power\b|sniper|prophet/i],
   ['13', /jeffrey archer|baldacci|patterson|grisham|dashner|maze runner|novel|a romance of/i]
 ];
+const NOT_A_BOOK = /(^|[^a-z])(invoice|receipt|kwitansi|faktur|tagihan|statement|rekening|mutasi|slip gaji|payslip|payroll|gaji|contract|kontrak|agreement|perjanjian|surat|sk|ktp|npwp|kk|passport|paspor|visa|ticket|tiket|e-?ticket|boarding pass|itinerary|booking|polis|scan|scanned|cv|resume|form|formulir|proposal|laporan|notulen|mom|budget|anggaran|quotation|penawaran|po|purchase order|tax|pajak|spt|bpjs|sertifikat|certificate|akta|img|dsc|whatsapp)([^a-z]|$)/i;   // paperwork words, whole words only (so 'Formation' or 'Scandal' still count as books)
 function libFolder_(code) {
   const lib = sub_(rootFolder_(), 'Library');
   const name = LIB_FOLDERS.filter(n => n.indexOf(code + ' ') === 0)[0];
@@ -458,6 +459,17 @@ function sortNewBooks() {
     const sf = fo.getFolders(); while (sf.hasNext()) { const sub = sf.next(); if (!/^99\b/.test(sub.getName())) walkLib(sub); }
   };
   walkLib(lib);
+  // 4. PDFs dropped straight into My Drive's main folder (Timothy, 3 Dec 2026). Only files of 1 MB or more whose names
+  //    don't look like paperwork; they go to the Library like EPUBs (unclear titles → 00, where Gemini picks a category).
+  const rootId = DriveApp.getRootFolder().getId(), pdfs = newFiles_('application/pdf', since);
+  while (pdfs.hasNext()) {
+    const f = pdfs.next(); let inRoot = false;
+    const ps = f.getParents(); while (ps.hasNext()) if (ps.next().getId() === rootId) inRoot = true;
+    if (!inRoot || known[f.getId()] !== undefined || f.getSize() < 1e6 || NOT_A_BOOK.test(f.getName())) continue;
+    const code = classifyBook_(f.getName()), dest = libFolder_(code);
+    f.moveTo(dest); registerBook_(known, f, code, ''); log.push('Moved PDF ' + f.getName() + ' → ' + dest.getName());
+  }
+  if (log.length) try { booksSummaryTrigger_(true); } catch (e) { log.push('Could not wake the Gemini summaries: ' + (e.message || e)); }   // new books: summarise within the hour
   props.setProperty('booksCopied', JSON.stringify(copied));
   props.setProperty('booksSince', started);
   Logger.log(log.length ? log.join('\n') : 'No new books.');
@@ -748,7 +760,7 @@ function summarizeBooksGemini() {
   const pad = x => { x = String(x || '').trim(); return /^\d{1,2}$/.test(x) ? ('0' + x).slice(-2) : '00'; };
   const todo = v.slice(1).filter(r => r[0] && !r[c('void')] && (!r[c('summary')] || pad(r[c('category')]) === '00')
     && !(tried[r[0]] && Date.now() - tried[r[0]] < 30 * 864e5));
-  if (!todo.length) { Logger.log('No books waiting for a summary.'); return ['No books waiting for a summary.']; }
+  if (!todo.length) { booksSummaryTrigger_(false); Logger.log('No books waiting for a summary. Next check: Monday.'); return ['No books waiting for a summary.']; }
   const all = geminiModels_(key), models = all.filter(n => /lite/.test(n)).concat(all.filter(n => !/lite/.test(n)));
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), me = Session.getEffectiveUser().getEmail(), slow = {}, log = [];
   const str = x => String(x == null ? '' : Array.isArray(x) ? x.join(' | ') : x).trim();
@@ -783,12 +795,24 @@ function summarizeBooksGemini() {
       Utilities.sleep(2000);   // stay inside Gemini's free-tier rate limit
     } catch (e) { log.push('Failed: ' + title + ' – ' + (e.message || e)); Logger.log(T() + log[log.length - 1]); if (/busy|quota|key|out of time/i.test(e.message || '')) { stop = true; left++; } }
   }
-  log.push(done + ' books sent to Gemini, ' + left + ' left for the next hour.'); Logger.log(T() + log[log.length - 1]);
+  booksSummaryTrigger_(left > 0);   // more waiting → next hour; all done → weekly check
+  log.push(done + ' books sent to Gemini, ' + left + (left ? ' left for the next hour.' : ' left. Next check: Monday.')); Logger.log(T() + log[log.length - 1]);
   return log;
 }
-function setupGeminiBooks() {   // hourly; quick when nothing is waiting
-  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'summarizeBooksGemini').forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('summarizeBooksGemini').timeBased().everyHours(1).create();
+/** One timer for the summaries: hourly while books are waiting, otherwise weekly (Monday ~4 a.m.). sortNewBooks wakes it. */
+function booksSummaryTrigger_(hourly) {
+  const props = PropertiesService.getScriptProperties(), want = hourly ? 'hourly' : 'weekly';
+  const have = ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'summarizeBooksGemini');
+  if (have.length === 1 && props.getProperty('booksMode') === want) return;
+  have.forEach(t => ScriptApp.deleteTrigger(t));
+  const b = ScriptApp.newTrigger('summarizeBooksGemini').timeBased();
+  (hourly ? b.everyHours(1) : b.onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(4)).create();
+  props.setProperty('booksMode', want);
+}
+/** Run once after pasting: book sorting every hour, Gemini summaries now (then hourly until done, then weekly). */
+function setupGeminiBooks() {
+  setupBookTrigger();
+  booksSummaryTrigger_(true);
   return summarizeBooksGemini();
 }
 
@@ -1139,7 +1163,7 @@ function countNotes() {
 /* ---------- Housekeeping (26 Nov 2026) ----------
    Removes Script properties that only one-time fixes used (fix1-… for every imported note, autoNotesStep, a forced
    GEMINI_MODEL) and the finished autoNotes timer. Keeps everything the bridge and the bot still need. Safe to run again. */
-const KEEP_PROPS = /^(SHEET_ID|tgAwake|tgDaily|HQ_TOKEN|GEMINI_KEY|TELEGRAM_TOKEN|TELEGRAM_CHAT|TELEGRAM_USER|FIREFLIES_KEY|FIREFLIES_DELETE|tgOffset|tgBriefSent|tgFollowSent|tgRecapSent|tgGroups|booksCopied|booksSince|ffDone|sermonsMoved|csDone|geminiModels|geminiGood|geminiBad|geminiNoThink|booksTried|(bak|day)_.+)$/;
+const KEEP_PROPS = /^(SHEET_ID|tgAwake|tgDaily|HQ_TOKEN|GEMINI_KEY|TELEGRAM_TOKEN|TELEGRAM_CHAT|TELEGRAM_USER|FIREFLIES_KEY|FIREFLIES_DELETE|tgOffset|tgBriefSent|tgFollowSent|tgRecapSent|tgGroups|booksCopied|booksSince|ffDone|sermonsMoved|csDone|geminiModels|geminiGood|geminiBad|geminiNoThink|booksTried|booksMode|(bak|day)_.+)$/;
 function cleanupProperties() {
   const p = PropertiesService.getScriptProperties(), all = p.getProperties(), gone = [];
   Object.keys(all).forEach(k => { if (!KEEP_PROPS.test(k)) { p.deleteProperty(k); gone.push(k); } });
