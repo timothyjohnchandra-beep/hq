@@ -38,7 +38,7 @@ const COLS = { y: ['Yellow', '#ffe066'], g: ['Green', '#b6e3a8'], b: ['Blue', '#
 const DEF = { theme: 'paper', font: 'original', size: 100, lh: 1.5, sp: 0, margin: 2, justify: 1, flow: 'paginated', anim: 'slide', autoNight: 1, goal: 10, yearGoal: 24, ruler: 0, spp: 50 };
 
 let pdf = null, pdfPage = 1, pdfZoom = 1, pdfObs = null;
-let X, S, book, rend, B, el, chromeOn = true, sel = null, history = [], saveT, minT, lastAct = Date.now(), turnAt = Date.now(), speaking = false, locReady = false, curLoc = null;
+let X, S, book, rend, B, el, chromeOn = true, sel = null, history = [], saveT, minT, lastAct = Date.now(), turnAt = Date.now(), speaking = false, locReady = false, curLoc = null, selLock = null;
 
 const $ = s => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -238,7 +238,7 @@ function cleanBook(b) {
   if (b.__clean) return; b.__clean = 1;
   b.spine.hooks.content.register(doc => cleanDoc(doc));
   b.spine.hooks.serialize.register((output, section) => {
-    section.output = String(output || '')
+    section.output = String(section.output || output || '')   // build on epub.js's own pass, which already pointed pictures and styles at the book file
       .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '').replace(/<script\b[^>]*\/>/gi, '')
       .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
       .replace(/(href|src|xlink:href)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2');
@@ -292,8 +292,28 @@ function makeRendition() {
       }
     };
     d.addEventListener('touchend', end, { passive: true }); d.addEventListener('touchcancel', end, { passive: true });
+    d.addEventListener('selectionchange', () => { if (S.flow === 'paginated') requestAnimationFrame(() => keepOnPage(c)); });
   });
   rend.on('markClicked', (cfi, data) => { const h = marks().find(m => m.cfi === cfi); if (h) noteSheet(h); });
+}
+/* Keep a selection on the page you can see (3 Dec 2026). A chapter is one long row of columns; when a selection
+   handle crosses the page edge, Safari scrolls to the next column and the selection runs over the whole page.
+   While text is selected: the page is pinned where it was, and both ends of the selection stay between the
+   first and last word on screen (like Apple Books, which stops at the page edge). */
+function keepOnPage(c) {
+  let s; try { s = c.window.getSelection(); } catch (e) { return; }
+  if (!s || s.isCollapsed || !s.rangeCount || !String(s).trim()) { selLock = null; return; }
+  const st = stage(); if (!st) return;
+  if (!selLock || selLock.c !== c) {
+    selLock = { c, left: st.scrollLeft, top: st.scrollTop, ps: null, pe: null };
+    try { const a = c.range(curLoc.start.cfi), b = c.range(curLoc.end.cfi); const d = c.document; const ps = d.createRange(), pe = d.createRange(); ps.setStart(a.startContainer, a.startOffset); pe.setStart(b.endContainer, b.endOffset); if (ps.compareBoundaryPoints(Range.START_TO_START, pe) < 0) { selLock.ps = ps; selLock.pe = pe; } } catch (e) {}
+    if (!st._hqPin) { st._hqPin = true; st.addEventListener('scroll', () => { if (selLock && S.flow === 'paginated' && (st.scrollLeft !== selLock.left || st.scrollTop !== selLock.top)) { st.scrollLeft = selLock.left; st.scrollTop = selLock.top; } }); }
+  }
+  if (st.scrollLeft !== selLock.left || st.scrollTop !== selLock.top) { st.scrollLeft = selLock.left; st.scrollTop = selLock.top; }
+  const { ps, pe } = selLock; if (!ps) return;
+  const d = c.document, fit = (n, o) => { const r = d.createRange(); try { r.setStart(n, o); } catch (e) { return null; } if (r.compareBoundaryPoints(Range.START_TO_START, ps) < 0) return [ps.startContainer, ps.startOffset]; if (r.compareBoundaryPoints(Range.START_TO_START, pe) > 0) return [pe.startContainer, pe.startOffset]; return null; };
+  const a = fit(s.anchorNode, s.anchorOffset), f = fit(s.focusNode, s.focusOffset);
+  if (a || f) { const an = a || [s.anchorNode, s.anchorOffset], fo = f || [s.focusNode, s.focusOffset]; try { s.setBaseAndExtent(an[0], an[1], fo[0], fo[1]); } catch (e) {} }
 }
 function attach() { marks().forEach(drawMark); bmState(); }
 function drawMark(h) {
@@ -511,6 +531,12 @@ function placeSel() {
   const eb = el.getBoundingClientRect();
   if (!r || (r.bottom - r.top) <= 0) { box.style.top = '62px'; box.style.left = '50%'; return; }
   const h = box.offsetHeight || 44, bw = box.offsetWidth || 300, gap = 14, botLimit = eb.bottom - 70;
+  /* iPhone/iPad draw their own Copy · Look Up · Translate menu right next to the selection and move it as the
+     selection grows, so on touch screens our menu docks at the bottom of the page (top if the selection reaches there). */
+  if (matchMedia('(pointer:coarse)').matches) {
+    const dock = botLimit - eb.top - h - 6;
+    box.style.top = (r.bottom - eb.top > dock - 70 ? 56 : dock) + 'px'; box.style.left = '50%'; return;
+  }
   let top = r.bottom - eb.top + gap + 22;
   if (eb.top + top + h > botLimit) top = r.top - eb.top - h - gap - 46;
   top = Math.max(56, Math.min(top, botLimit - eb.top - h));
@@ -528,7 +554,7 @@ function selRow(kind) {
   box.insertAdjacentHTML('beforeend', `<div class="rsrow" data-k="${kind}">${html}</div>`);
   const b = box.querySelector(kind === 'hl' ? '[data-r="hlpick"]' : '[data-r="selmore"]'); b.setAttribute('aria-expanded', 'true'); b.classList.add('on'); placeSel();
 }
-function closeSel() { el.querySelectorAll('.rsel').forEach(x => x.remove()); try { sel && sel.contents.window.getSelection().removeAllRanges(); } catch (e) {} sel = null; }
+function closeSel() { selLock = null; el.querySelectorAll('.rsel').forEach(x => x.remove()); try { sel && sel.contents.window.getSelection().removeAllRanges(); } catch (e) {} sel = null; }
 function addMark(kind, colour, style, extra) {
   const h = Object.assign({ id: 'h' + X.uid(), bookId: B.id, passage: sel ? sel.text : '', colour: colour || 'y', note: '', date: X.today(), kind: kind || 'highlight', cfi: sel ? sel.cfi : '', chapter: chapterLabel(curLoc), style: style || '', void: '', updated: X.today() }, extra || {});
   X.D.highlights.push(h); X.touch('highlights'); drawMark(h); return h;
