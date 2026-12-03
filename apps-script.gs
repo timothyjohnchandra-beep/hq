@@ -7,7 +7,7 @@
 const SHEET_ID = 'PASTE_SHEET_ID_HERE';            // fallback only; Script property SHEET_ID wins
 const TOKEN = 'PASTE_YOUR_SECRET_TOKEN_HERE';      // fallback only; Script property HQ_TOKEN wins
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VERSION = '2026-12-03 16.00'; // shown in HQ › Settings, so you can tell which copy is deployed
+const SCRIPT_VERSION = '2026-12-03 16.30'; // shown in HQ › Settings, so you can tell which copy is deployed
 const ROOT_FOLDER = 'Claude';      // everything HQ creates lives inside this Drive folder
 const NOTES_FOLDER = 'HQ Notes';
 const BUFFER_MIN = 10;               // extra minutes added before every leave-by time
@@ -352,7 +352,7 @@ const RULES = [
   ['14', /history|politic|econom|world order|nations|capital in|power\b|sniper|prophet/i],
   ['13', /jeffrey archer|baldacci|patterson|grisham|dashner|maze runner|novel|a romance of/i]
 ];
-const NOT_A_BOOK = /(^|[^a-z])(invoice|receipt|kwitansi|faktur|tagihan|statement|rekening|mutasi|slip gaji|payslip|payroll|gaji|contract|kontrak|agreement|perjanjian|surat|sk|ktp|npwp|kk|passport|paspor|visa|ticket|tiket|e-?ticket|boarding pass|itinerary|booking|polis|scan|scanned|cv|resume|form|formulir|proposal|laporan|notulen|mom|budget|anggaran|quotation|penawaran|po|purchase order|tax|pajak|spt|bpjs|sertifikat|certificate|akta|img|dsc|whatsapp)([^a-z]|$)/i;   // paperwork words, whole words only (so 'Formation' or 'Scandal' still count as books)
+const NOT_A_BOOK = /(^|[^a-z])(invoice|receipt|kwitansi|faktur|tagihan|statement|rekening|mutasi|slip gaji|payslip|payroll|gaji|contract|kontrak|agreement|perjanjian|surat|sk|ktp|npwp|kk|passport|paspor|visa|ticket|tiket|e-?ticket|boarding pass|itinerary|booking|polis|scan|scanned|cv|resume|form|formulir|proposal|laporan|notulen|mom|budget|anggaran|quotation|penawaran|po|purchase order|tax|pajak|spt|bpjs|sertifikat|certificate|akta|img|dsc|whatsapp|medical|medis|lab|laboratorium|hasil|rontgen|mcu|resep|prescription|diagnosis|rekam medis|asuransi|insurance|bank|e-?statement|billing|ijazah|transcript|rapor|stnk|bpkb|kartu|confidential|nda)([^a-z]|$)/i;   // paperwork words, whole words only (so 'Formation' or 'Scandal' still count as books); health, bank, insurance and ID words added 3 Dec 2026 (security check) so private papers are never filed as books or sent to Gemini
 function libFolder_(code) {
   const lib = sub_(rootFolder_(), 'Library');
   const name = LIB_FOLDERS.filter(n => n.indexOf(code + ' ') === 0)[0];
