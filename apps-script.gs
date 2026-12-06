@@ -7,7 +7,7 @@
 const SHEET_ID = 'PASTE_SHEET_ID_HERE';            // fallback only; Script property SHEET_ID wins
 const TOKEN = 'PASTE_YOUR_SECRET_TOKEN_HERE';      // fallback only; Script property HQ_TOKEN wins
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VERSION = '2026-12-03 16.00'; // shown in HQ › Settings, so you can tell which copy is deployed
+const SCRIPT_VERSION = '2026-12-06 15.00'; // shown in HQ › Settings, so you can tell which copy is deployed
 const ROOT_FOLDER = 'Claude';      // everything HQ creates lives inside this Drive folder
 const NOTES_FOLDER = 'HQ Notes';
 const BUFFER_MIN = 10;               // extra minutes added before every leave-by time
@@ -219,7 +219,48 @@ function brief_() {
     try { c.files = m.getAttachments().map(a => a.getName()).slice(0, 5); } catch (e) { c.files = []; }
     return c;
   });
-  return { unread: unread, important: imp.map(card), emails: list };
+  let focus = [];
+  try { focus = focusMail_(); } catch (e) { focus = [{ error: String(e.message || e) }]; }
+  return { unread: unread, important: imp.map(card), emails: list, focus: focus };
+}
+
+/* ---------- Priority email (Timothy, 6 Dec 2026) ----------
+   The areas Today puts first: work reports with attachments (sales volume, laporan keuangan), visa,
+   Lausanne event mail (not the digests/newsletters) and Life.Church Open Network.
+   Each run labels matching mail from the last 3 days; the first runs also label all older mail
+   (≤20 s per run, remembered in Script property focusFull). Nothing is archived or marked read here. */
+const FOCUS = [
+  { key: 'volume', name: 'Volume', label: 'Work/Volume Penjualan',
+    q: 'from:(adminpurchasing@peregrine.id OR accounting@peregrine.id) subject:(volume OR "umur piutang" OR "persentase penjualan" OR "penjualan flooring") has:attachment -subject:recall' },
+  { key: 'lapkeu', name: 'Laporan keuangan', label: 'Work/Laporan Keuangan', q: 'subject:"laporan keuangan" has:attachment' },
+  { key: 'visa', name: 'Visa', label: 'Visa',
+    q: '(from:fragomen.com OR from:homeaffairs.gov.au OR from:imigrasi.go.id OR subject:("visa application" OR "visa grant" OR "visa expiry" OR evisa OR "e-visa"))' },
+  { key: 'lausanne', name: 'Lausanne events', label: 'YLG – Lausanne – AEA/Events',
+    q: 'from:(lausanne.org OR asiaea.org) -from:collaborate-noreply@mail.lausanne.org -from:communications@lausanne.org -subject:(bulletin OR digest OR checklist)' },
+  { key: 'lifechurch', name: 'Life.Church', label: 'Life.Church Open Network', q: '(from:open@life.church OR subject:"Life.Church Open Network") -subject:"password reset"' }
+];
+function focusMail_() {
+  const props = PropertiesService.getScriptProperties(), full = JSON.parse(props.getProperty('focusFull') || '{}'), t0 = Date.now();
+  return FOCUS.map(f => {
+    const label = GmailApp.getUserLabelByName(f.label) || GmailApp.createLabel(f.label);
+    let page = GmailApp.search(f.q + ' newer_than:3d', 0, 100);
+    if (page.length) label.addToThreads(page);
+    while (!full[f.key] && Date.now() - t0 < 20000) {          // one-time backfill of older mail
+      const start = Number(full[f.key + '_at'] || 0);
+      page = GmailApp.search(f.q, start, 100);
+      if (page.length) label.addToThreads(page);
+      if (page.length < 100) full[f.key] = 1; else full[f.key + '_at'] = start + 100;
+      props.setProperty('focusFull', JSON.stringify(full));
+    }
+    const items = label.getThreads(0, 4).map(t => {
+      const m = t.getMessages().pop(); let files = 0;
+      try { files = m.getAttachments().length; } catch (e) {}
+      return { subject: t.getFirstMessageSubject(), from: m.getFrom().replace(/<.*>/, '').replace(/"/g, '').trim(), date: m.getDate().toISOString(),
+               unread: t.isUnread(), files: files, link: 'https://mail.google.com/mail/u/0/#all/' + t.getId() };
+    });
+    return { key: f.key, name: f.name, label: f.label, unread: label.getUnreadCount(), items: items,
+             link: 'https://mail.google.com/mail/u/0/#label/' + encodeURIComponent(f.label).replace(/%20/g, '+') };
+  });
 }
 
 /* A picture from Drive for a note, sent through the bridge so it shows on iPhone too
@@ -1163,7 +1204,7 @@ function countNotes() {
 /* ---------- Housekeeping (26 Nov 2026) ----------
    Removes Script properties that only one-time fixes used (fix1-… for every imported note, autoNotesStep, a forced
    GEMINI_MODEL) and the finished autoNotes timer. Keeps everything the bridge and the bot still need. Safe to run again. */
-const KEEP_PROPS = /^(SHEET_ID|tgAwake|tgDaily|HQ_TOKEN|GEMINI_KEY|TELEGRAM_TOKEN|TELEGRAM_CHAT|TELEGRAM_USER|FIREFLIES_KEY|FIREFLIES_DELETE|tgOffset|tgBriefSent|tgFollowSent|tgRecapSent|tgGroups|booksCopied|booksSince|ffDone|sermonsMoved|csDone|geminiModels|geminiGood|geminiBad|geminiNoThink|booksTried|booksMode|(bak|day)_.+)$/;
+const KEEP_PROPS = /^(SHEET_ID|tgAwake|tgDaily|HQ_TOKEN|GEMINI_KEY|TELEGRAM_TOKEN|TELEGRAM_CHAT|TELEGRAM_USER|FIREFLIES_KEY|FIREFLIES_DELETE|tgOffset|tgBriefSent|tgFollowSent|tgRecapSent|tgGroups|booksCopied|booksSince|ffDone|sermonsMoved|csDone|geminiModels|geminiGood|geminiBad|geminiNoThink|booksTried|booksMode|focusFull|(bak|day)_.+)$/;
 function cleanupProperties() {
   const p = PropertiesService.getScriptProperties(), all = p.getProperties(), gone = [];
   Object.keys(all).forEach(k => { if (!KEEP_PROPS.test(k)) { p.deleteProperty(k); gone.push(k); } });

@@ -70,6 +70,9 @@ Sheet ID and token live in Script properties `SHEET_ID` and `HQ_TOKEN`; the file
 ## Email sorting
 Separate Apps Script project "HQ Email Sort": `sortInbox` labels, marks read and archives bank mail (Banks/BCA, Permata, Bank Jago, BSI), Investments/Samuel Sekuritas and Investments/Stockbit, "YLG – Lausanne – AEA" (lausanne.org, asiaea.org) and Promotions; subjects with approval/tagihan/payroll/bulk stay in the inbox. `setupDailyTrigger` = daily ~4 a.m.; `startCatchUp` runs it every 10 min until the inbox is clear, then stops.
 
+## Priority email (Timothy, 6 Dec 2026)
+Gmail labels Work/Volume Penjualan, Work/Laporan Keuangan, Visa, "YLG – Lausanne – AEA/Events" (not digests/newsletters/bulletins) and Life.Church Open Network. The bridge's `brief_` runs `focusMail_` (rules in `FOCUS`): labels matching mail from the last 3 days, backfills older mail once (≤20 s a run, Script property `focusFull`), and returns `focus` groups (unread count, newest 4 threads, label link) for Today. It never archives or marks read. Duolingo/promotions never show in the priority area.
+
 ## Claude session notes (built 27 Nov 2026)
 At the end of every working session with Timothy (voice or text), Claude writes a Google Doc into Drive "Claude/Claude Session Notes", titled "yyyy-mm-dd – <topic>", with headings: Minutes (numbered), Artifacts (each a link), To-do / Follow-ups ("- [ ]" items, or plain bullets under that heading). The bridge's `syncSessionNotes` (hourly via `setupSessionNotes`, or GET action=sessions) turns each Doc into an HQ note `cs-<fileId>` in Notes folder "Claude Sessions" (tag claude): to-dos become tickable checklist items, links open on tap. When Claude adds to a Doc later, the note is rebuilt and items Timothy ticked stay ticked (Script property `csDone` = file id → last change). Ticks live in HQ, not in the Doc.
 
