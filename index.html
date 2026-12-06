@@ -287,6 +287,15 @@ html.editing,html.editing body{overscroll-behavior:none}
 @media(max-width:1100px){.pane.noting{top:var(--vvt,0px);bottom:auto;height:var(--vvh,100%);--kb:0px}}
 .kbopen .ndock,html.edfocus .ndock{bottom:8px}
 html.editing .cfab{display:none!important}
+/* Notes move up and down only, never sideways (Timothy, 6 Dec 2026): pasted web content and the top bar's fade were wider than the screen. */
+main,.pane{overflow-x:hidden;overscroll-behavior-x:none}
+.ned{overflow-x:clip;max-width:100%}
+.pane.noting{touch-action:pan-y pinch-zoom}
+.ed{min-width:0;overflow-wrap:anywhere}
+.ed *{max-width:100%!important;box-sizing:border-box}
+.ed table{table-layout:fixed;width:100%!important}
+.ed td,.ed th{overflow-wrap:anywhere}
+.cgroup button:disabled{opacity:.3}
 html.editing,html.editing body{background:var(--card)}
 @media(max-width:1100px){.pane.noting{box-shadow:0 400px 0 0 var(--card)}}
 .ntop::before{content:"";position:absolute;left:-14px;right:-14px;top:calc(-20px - env(safe-area-inset-top,0px));bottom:-14px;background:linear-gradient(var(--card) 62%,color-mix(in srgb,var(--card) 0%,transparent));z-index:-1;pointer-events:none}
@@ -909,7 +918,7 @@ const edHTML=ed=>{if(!ed.querySelector('img[data-drive]'))return ed.innerHTML;co
 async function notePane(n){
  if(!n)return;
  openPane(`<div class="ned">
- <div class="ntop"><button class="circ" data-a="close" aria-label="Back to notes">‹</button><span style="flex:1"></span><div class="cgroup"><button data-a="nshare" aria-label="Copy note text">${ICON.share}</button><button data-a="nmore" aria-label="More">•••</button></div><button class="circ yel" data-a="ndone" aria-label="Done">${ICON.check}</button></div>
+ <div class="ntop"><button class="circ" data-a="close" aria-label="Back to notes">‹</button><span style="flex:1"></span><div class="cgroup ur"><button data-u="undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button data-u="redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button></div><div class="cgroup"><button data-a="nshare" aria-label="Copy note text">${ICON.share}</button><button data-a="nmore" aria-label="More">•••</button></div><button class="circ yel" data-a="ndone" aria-label="Done">${ICON.check}</button></div>
  <div class="nmore group" id="nmore" hidden>
   <div class="field"><label for="nm-f">Folder</label><select id="nm-f">${folderList().map(f=>`<option value="${esc(f)}" ${fpath(n)===f?'selected':''}>${esc(f.split('/').join(' › '))}</option>`).join('')}</select></div>
   <div class="field"><label for="nm-t">Type</label><select id="nm-t">${TYPES.map(t=>`<option ${n.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
@@ -917,6 +926,7 @@ async function notePane(n){
   <div class="field"><label for="nm-ai">Ask to edit</label><textarea id="nm-ai" rows="2" placeholder="Add the date and venue · Turn the list into a checklist · Tidy this up"></textarea></div>
   <div class="prow" style="margin-bottom:12px"><button class="btn y" data-ai="go">Change note</button><button class="btn" data-ai="undo" hidden>Undo change</button></div>
   <div class="prow" style="margin-bottom:12px"><button class="btn" data-x="sortcheck">Move checked to bottom</button><button class="btn" data-x="uncheck">Uncheck all</button></div>
+  <div class="prow" style="margin-bottom:12px"><button class="btn" data-x="plain">${ls.get('hq-plainpaste',true)?'Paste: plain text ✓':'Paste: keep formatting'}</button></div>
   ${backlinks(n)}
   <div class="field"><label>Sections</label><div id="nsecs" class="chips" style="flex-wrap:wrap"></div></div>
   <div class="prow"><button class="btn" data-a="nvoid" data-id="${esc(n.id)}">Move to Recently Deleted</button></div><p class="meta" style="margin-top:8px">Edited ${nice(n.date)}${n.driveLink?` · <a href="${safeUrl(n.driveLink)}" target="_blank" rel="noopener">Open file in Drive</a>`:''}</p></div>
@@ -931,6 +941,7 @@ async function notePane(n){
    <div class="frow2"><div class="seg2"><button data-f="ul" aria-label="Bulleted list">${ICON.ul}</button><button data-f="dash" aria-label="Dashed list">${ICON.dash}</button><button data-f="ol" aria-label="Numbered list">${ICON.ol}</button></div>
     <div class="seg2"><button data-f="outdent" aria-label="Decrease indent">${ICON.outdent}</button><button data-f="indent" aria-label="Increase indent">${ICON.indent}</button></div><div class="seg2"><button data-f="quote" aria-label="Block quote">${ICON.quote}</button></div></div>
    <div class="frow2"><div class="seg2 wide"><button data-f="hr">Divider line</button><button data-f="seclink">Link to section</button></div></div>
+   <div class="frow2"><div class="seg2 wide"><button data-f="pasteplain">Paste as plain text</button></div></div>
    <div class="frow2"><div class="seg2 wide"><button data-f="notelink">Link to note</button><button data-f="mention">@ Mention</button></div></div>
    <div class="picker" id="picker" hidden><input type="search" id="pick-q" placeholder="Search" aria-label="Search to link"><div id="pick-l"></div></div>
    <div class="colors" id="seclist" hidden></div>
@@ -943,6 +954,25 @@ async function notePane(n){
  if(BODY[n.id]==null&&live()){try{const j=await api({action:'note',id:n.id});BODY[n.id]=j.html||`<h1>${esc(n.title)}</h1><p><br></p>`;persist();if($('#ed')===ed)ed.innerHTML=BODY[n.id]}catch(e){ed.innerHTML='';say("Couldn't open the note: "+e.message)}}
  else if(BODY[n.id]==null){BODY[n.id]=`<h1>${esc(n.title)}</h1><p><br></p>`;ed.innerHTML=BODY[n.id]}
  applyCollapse(ed);driveImgs(ed);
+ /* Undo / Redo (Timothy, 6 Dec 2026): HQ keeps its own history of the note (up to 200 steps), because format-bar,
+    checklist and paste changes skip the browser's own undo. Typing is grouped: one step per 0.7 s burst. */
+ const H={u:[],r:[],cur:null,grp:0,busy:false},urBox=pane.querySelector('.ur');
+ const caretAt=()=>{try{const s=getSelection();if(!s.rangeCount||!ed.contains(s.anchorNode))return -1;const r=document.createRange();r.selectNodeContents(ed);r.setEnd(s.anchorNode,s.anchorOffset);return r.toString().length}catch(x){return -1}};
+ const caretTo=pos=>{if(pos<0||document.activeElement!==ed)return;const w=document.createTreeWalker(ed,NodeFilter.SHOW_TEXT);let t,left=pos;while((t=w.nextNode())){if(left<=t.length){const r=document.createRange();r.setStart(t,left);r.collapse(true);const s=getSelection();s.removeAllRanges();s.addRange(r);return}left-=t.length}};
+ const snapNow=()=>({h:ed.innerHTML,c:caretAt()});
+ const updUR=()=>{urBox.querySelector('[data-u=undo]').disabled=!H.u.length&&!H.grp;urBox.querySelector('[data-u=redo]').disabled=!H.r.length};
+ H.cur=snapNow();
+ const mo=new MutationObserver(()=>{if(H.busy||$('#ed')!==ed)return;if(!H.grp){H.u.push(H.cur);if(H.u.length>200)H.u.shift();H.r=[]}
+  clearTimeout(H.grp);H.grp=setTimeout(()=>{H.grp=0;H.cur=snapNow();updUR()},700);updUR()});
+ mo.observe(ed,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','data-collapsed']});
+ const applySnap=sn=>{H.busy=true;ed.innerHTML=sn.h;applyCollapse(ed);driveImgs(ed);mo.takeRecords();H.busy=false;caretTo(sn.c);H.cur=sn;changed();updUR();requestAnimationFrame(keepCaret)};
+ const undoRedo=k=>{if(H.grp){clearTimeout(H.grp);H.grp=0;H.cur=snapNow()}
+  if(k==='undo'){if(!H.u.length){updUR();return}H.r.push(H.cur);applySnap(H.u.pop())}
+  else{if(!H.r.length){updUR();return}H.u.push(H.cur);applySnap(H.r.pop())}};
+ ['pointerdown','mousedown'].forEach(ev=>urBox.addEventListener(ev,e=>e.preventDefault()));
+ urBox.addEventListener('click',e=>{const b=e.target.closest('[data-u]');if(b)undoRedo(b.dataset.u)});
+ ed.addEventListener('keydown',e=>{if(!(e.metaKey||e.ctrlKey)||e.altKey)return;const k=e.key.toLowerCase();if(k==='z'||k==='y'){e.preventDefault();undoRedo(k==='y'||e.shiftKey?'redo':'undo')}});
+ ed.addEventListener('beforeinput',e=>{if(e.inputType==='historyUndo'||e.inputType==='historyRedo'){e.preventDefault();undoRedo(e.inputType==='historyUndo'?'undo':'redo')}});
  // Imported notes may be improved on Drive after this device saved them (pictures, files): refresh quietly unless changed here.
  if(hadBody&&live()&&/^(md|cs)-/.test(n.id)&&!dirtyNotes.has(n.id))api({action:'note',id:n.id}).then(j=>{if(j.html&&j.html!==BODY[n.id]&&!dirtyNotes.has(n.id)&&$('#ed')===ed&&document.activeElement!==ed){BODY[n.id]=j.html;persist();ed.innerHTML=j.html;applyCollapse(ed);driveImgs(ed)}}).catch(()=>{});
  const fillSecs=()=>{const box=$('#nsecs');if(!box)return;const hs=sections(ed);box.innerHTML=hs.map(h=>`<button class="chip" data-h="${h.dataset.h}">${esc(plain(h.innerHTML).slice(0,40))}</button>`).join('')||'<span class="meta">Add a Title, Heading or Subheading to make sections.</span>'};
@@ -963,10 +993,13 @@ async function notePane(n){
   if(a&&a.classList.contains('ment')){e.preventDefault();const p=find('people',a.dataset.p);if(p){UI.view='people';saveUI();render();personPane(p)}else say('That person is no longer in People.');return}
   if(a&&a.classList.contains('sec')){e.preventDefault();const t=ed.querySelector(`[data-h="${a.dataset.sec}"]`);if(t){t.dataset.collapsed='';applyCollapse(ed);t.scrollIntoView({behavior:'smooth',block:'start'})}else say('That section no longer exists.');return}
   if(a&&a.href&&(!a.isContentEditable||/^https?:/i.test(a.getAttribute('href')||''))){e.preventDefault();window.open(a.href,'_blank','noopener')}};
- ed.onpaste=e=>{const cd=e.clipboardData;if(!cd)return;const t=cd.getData('text/plain');if(cd.getData('text/html')||!t||!looksMd(t))return;e.preventDefault();document.execCommand('insertHTML',false,fromMd(t));applyCollapse(ed);changed();say('Markdown turned into formatting.')};
+ ed.onpaste=e=>{const cd=e.clipboardData;if(!cd)return;const t=cd.getData('text/plain'),h=cd.getData('text/html');
+  if(h&&t&&ls.get('hq-plainpaste',true)){e.preventDefault();document.execCommand('insertText',false,t);changed();return}
+  if(h||!t||!looksMd(t))return;e.preventDefault();document.execCommand('insertHTML',false,fromMd(t));applyCollapse(ed);changed();say('Markdown turned into formatting.')};
  pane.querySelector('.nmore').addEventListener('click',async e=>{const b=e.target.closest('[data-h]');if(b){const t=ed.querySelector(`[data-h="${b.dataset.h}"]`);if(t){t.dataset.collapsed='';applyCollapse(ed);$('#nmore').hidden=true;t.scrollIntoView({behavior:'smooth',block:'start'})}return}
   const ai=e.target.closest('[data-ai]');if(ai){aiEdit(ai.dataset.ai);return}
-  const x=e.target.closest('[data-x]');if(x){if(x.dataset.x==='sortcheck'){ed.querySelectorAll('ul.check').forEach(u=>[...u.children].filter(li=>li.classList.contains('on')).forEach(li=>u.appendChild(li)));say('Checked items moved to the bottom.')}else{ed.querySelectorAll('ul.check>li.on').forEach(li=>li.classList.remove('on'));say('All items unchecked.')}changed();return}
+  const x=e.target.closest('[data-x]');if(x&&x.dataset.x==='plain'){const on=!ls.get('hq-plainpaste',true);ls.set('hq-plainpaste',on);x.textContent=on?'Paste: plain text ✓':'Paste: keep formatting';say(on?'Pasting now drops the formatting from web pages and other apps.':'Pasting now keeps the formatting.');return}
+  if(x){if(x.dataset.x==='sortcheck'){ed.querySelectorAll('ul.check').forEach(u=>[...u.children].filter(li=>li.classList.contains('on')).forEach(li=>u.appendChild(li)));say('Checked items moved to the bottom.')}else{ed.querySelectorAll('ul.check>li.on').forEach(li=>li.classList.remove('on'));say('All items unchecked.')}changed();return}
   const bl=e.target.closest('[data-bl]');if(bl){notePane(find('notes_index',bl.dataset.bl));return}
   if(e.target.closest('[data-a=nmd]'))copyOut(toMd(ed),'Markdown');if(e.target.closest('[data-a=ntxt]'))copyOut(ed.innerText,'Text')});
  /* Ask to edit (like Siri editing a note in iOS 27): say what to change; the bridge has Gemini rewrite the note's HTML,
@@ -1009,6 +1042,8 @@ async function notePane(n){
   if(f==='closefmt'){fmt.hidden=true;$('#colors').hidden=true;$('#seclist').hidden=true;return}
   if(f==='colors'){$('#colors').hidden=!$('#colors').hidden;return}
   if(f==='amenu'){$('#amenu').hidden=!$('#amenu').hidden;return}
+  if(f==='pasteplain'){let t='';try{t=await navigator.clipboard.readText()}catch(x){say("HQ wasn't allowed to read the clipboard. Tap Paste when your phone asks, or use the plain-text setting under •••.");return}
+   if(!t){say('Nothing to paste. Copy some text first.');return}restoreRange();document.execCommand('insertText',false,t);fmt.hidden=true;changed();return}
   if(f==='rec'){$('#amenu').hidden=true;toggleRec(b,n,ed,changed);return}
   if(f==='sketch'){fmt.hidden=true;$('#amenu').hidden=true;const r=savedRange&&ed.contains(savedRange.startContainer)?savedRange.cloneRange():null;ed.blur();
    openSketch(null,src=>{const html=`<img class="sketch" src="${src}" alt="Sketch"><p><br></p>`;if(r){const s=getSelection();s.removeAllRanges();s.addRange(r);ed.focus({preventScroll:true});document.execCommand('insertHTML',false,html)}else ed.insertAdjacentHTML('beforeend',html);changed();say('Sketch added. Tap it to keep drawing.')});return}
@@ -1048,6 +1083,7 @@ let vvLast='',vvLoop=0;
 const kb=()=>{if(!vv)return;const h=Math.max(0,Math.round(innerHeight-vv.height-vv.offsetTop)),key=h+'|'+Math.round(vv.height)+'|'+Math.round(vv.offsetTop);if(key===vvLast)return;vvLast=key;const r=document.documentElement.style;r.setProperty('--kb',h+'px');r.setProperty('--vvh',Math.round(vv.height)+'px');r.setProperty('--vvt',Math.round(vv.offsetTop)+'px');document.documentElement.classList.toggle('kbopen',h>80)};
 /* iPhone reports keyboard and scroll moves late, so while a note is open HQ checks the visible screen every frame. */
 let lockY=0;
+[pane,document.querySelector('main')].forEach(el=>el&&el.addEventListener('scroll',()=>{if(el.scrollLeft)el.scrollLeft=0},{passive:true}));
 const lockPage=on=>{const b=document.body.style;if(on){lockY=scrollY;b.position='fixed';b.top=-lockY+'px';b.left='0';b.right='0'}else if(b.position==='fixed'){b.position='';b.top='';b.left='';b.right='';scrollTo(0,lockY)}};
 const followVV=()=>{if(!vv||vvLoop)return;document.documentElement.classList.add('editing');if(innerWidth<=1100)lockPage(true);const tick=()=>{if(!pane.classList.contains('noting')){vvLoop=0;document.documentElement.classList.remove('editing','edfocus');lockPage(false);return}kb();vvLoop=requestAnimationFrame(tick)};vvLoop=requestAnimationFrame(tick)};
 addEventListener('pagehide',()=>{if(edPending)edPending();else if(persistT)persist()});
