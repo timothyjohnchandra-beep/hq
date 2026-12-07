@@ -431,6 +431,7 @@ const VERSION='42 · 3 Dec 2026';
 const TABS=['tasks','people','notes_index','places','habits','books','highlights','cashbooks','cash_entries','briefs','reading_log','sermons','notebooks'];
 let cfg=ls.get('hq-cfg',{});
 const live=()=>!!(cfg.url&&cfg.token);
+let BRIEFING=0,BRIEFERR='';
 let D=ls.get('hq-data',null),EV=ls.get('hq-ev',[]),BRIEF=ls.get('hq-brief',null),VERSE=ls.get('hq-verse',null);
 /* YouVersion now puts the reference at the start of the verse text: split it off (also fixes a verse saved earlier). */
 function fixVerse(v){if(!v||!v.text)return v;const m=String(v.text).match(/^((?:[1-3]\s?)?[A-Za-z][A-Za-z .]*?\s\d+:\d+(?:[-–]\d+)?(?:\s\([A-Z0-9]+\))?)\s+([\s\S]+)$/);
@@ -512,7 +513,7 @@ async function load(){
   const j=await api({action:'all'});const keep=D||{};D=j.data;cashNeedsScript=!Array.isArray(j.data.cash_entries);TABS.forEach(t=>{if((dirty.has(t)||!Array.isArray(D[t]))&&keep[t])D[t]=keep[t]});ensure();persist();
   syncState={s:'ok',at:hm(new Date())};render();
   api({action:'calendar',days:2}).then(c=>{EV=c.events;ls.set('hq-ev',EV);if(UI.view==='today')render()}).catch(e=>{syncState={s:'error',msg:'Calendar: '+e.message};showSync()});
-  api({action:'brief'}).then(b=>{BRIEF=b.brief;ls.set('hq-brief',BRIEF);if(UI.view==='today')render()}).catch(()=>{});
+  BRIEFING=1;api({action:'brief'}).then(b=>{BRIEFING=0;BRIEF=b.brief;ls.set('hq-brief',BRIEF);if(UI.view==='today')render()}).catch(e=>{BRIEFING=0;BRIEFERR=e.message;if(UI.view==='today')render()});
   if(CONTACTS.day!==TODAY)fillFromContacts(true).then(r=>{if(r.n&&UI.view==='people')people()}).catch(()=>{});
   if(!VERSE||VERSE.day!==TODAY||!VERSE.ref||/verse of the day/i.test(VERSE.ref)||!VERSE.v3)api({action:'verse'}).then(v=>{VERSE=fixVerse({...v.verse,day:TODAY,v3:1});ls.set('hq-verse',VERSE);if(UI.view==='today')render()}).catch(e=>{VERSE={day:TODAY,err:/Unknown action/.test(e.message)?'old':e.message};if(UI.view==='today')render()});
  }catch(e){ensure();syncState={s:'error',msg:e.message};render()}
@@ -614,7 +615,7 @@ let FSEL=ls.get('hq-fsel','');
 function focusRing(){
  if(!BRIEF)return'';
  const F=(BRIEF.focus||[]).filter(g=>g&&g.key);
- if(!F.length){const err=(BRIEF.focus||[]).find(g=>g&&g.error);return `<section class="nb pe"><div class="nb-h"><b>Priority email</b></div><p class="meta" style="margin:6px 0 0">${err?"Couldn't read your priority labels: "+esc(err.error):'Update the bridge script to see volume, laporan keuangan, visa, Lausanne and Life.Church email here.'}</p></section>`}
+ if(!F.length){const err=(BRIEF.focus||[]).find(g=>g&&g.error);return `<section class="nb pe"><div class="nb-h"><b>Priority email</b></div><p class="meta" style="margin:6px 0 0">${err?"Couldn't read your priority labels: "+esc(err.error):BRIEFING?'Loading your priority email… The first few times this can take up to a minute while older emails are labelled.':BRIEFERR?"Couldn't load your email: "+esc(BRIEFERR):'Update the bridge script to see volume, laporan keuangan, visa, Lausanne and Life.Church email here.'}</p></section>`}
  const wk=Date.now()-7*864e5,cnt=g=>(g.items||[]).filter(m=>m.unread||new Date(m.date)>=wk).length;
  const G=F.map(g=>({...g,n:cnt(g),c:FCOL[g.key]||'#888'})),tot=G.reduce((s,g)=>s+g.n,0);
  let sel=G.find(g=>g.key===FSEL)||G.find(g=>g.n)||G[0];
@@ -623,7 +624,7 @@ function focusRing(){
  const svg=`<svg viewBox="0 0 42 42" role="img" aria-label="Priority email, ${tot} this week"><circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--sep,rgba(128,128,128,.2))" stroke-width="5"/>${arcs}<text x="21" y="22" text-anchor="middle" style="font:600 9px Inter,system-ui;fill:currentColor">${tot}</text><text x="21" y="27.5" text-anchor="middle" style="font:500 3.2px Inter,system-ui;fill:var(--mut)">this week</text></svg>`;
  const leg=G.map(g=>`<button data-a="focus" data-v="${g.key}" class="${g===sel?'on':''}${g.n?'':' z'}"><i style="background:${g.c}"></i>${esc(g.name)}<em>${g.n}</em></button>`).join('');
  const when=d=>{const x=new Date(d);return ymd(x)===TODAY?hm(x):x.toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
- const list=(sel.items||[]).map(m=>`<a class="pr" href="${safeUrl(m.link)}" target="_blank" rel="noopener"><i class="u${m.unread?'':' r'}" aria-hidden="true"></i><span><b>${esc(m.subject||'(no subject)')}</b><span class="meta">${esc(m.from||'')}${m.files?' · 📎 '+m.files:''}</span></span><small>${esc(when(m.date))}</small></a>`).join('');
+ const list=(sel.items||[]).map(m=>`<a class="pr" href="${safeUrl(m.link)}" target="_blank" rel="noopener"><i class="u${m.unread?'':' r'}" aria-hidden="true"></i><span><b>${esc(m.subject||'(no subject)')}</b><span class="meta">${[m.from?esc(m.from):'',m.files?'📎 '+m.files:''].filter(Boolean).join(' · ')}</span></span><small>${esc(when(m.date))}</small></a>`).join('');
  return `<section class="nb pe" aria-label="Priority email"><div class="nb-h"><b>Priority email</b><a href="${safeUrl(sel.link)}" target="_blank" rel="noopener">${esc(sel.name)} in Gmail ›</a></div><div class="pe-w">${svg}<div class="pe-l">${leg}</div></div><div class="pe-list">${list||`<p class="meta">No ${esc(sel.name)} email yet.</p>`}</div></section>`}
 function today(){
  const items=todayItems(TODAY),tm=todayItems(TMRW).filter(i=>i.kind!=='habit');
