@@ -116,6 +116,7 @@ function newsGemini(force) {
    Private chat with Timothy (TELEGRAM_CHAT):
      text / voice / forwarded message / photo of a receipt / PDF  → Gemini sorts it:
        task → HQ tasks · "Claude, …" → For Claude · idea → note for Claude · receipt → Money · question → answer from HQ
+     photo/PDF/text with caption "OOD: Name" → transcribed, sorted by the 5K, filed in HQ Notes › OOD › that person
      /today /tasks /news /groups /recap /help
    Groups (Timothy adds the bot; groups he is not in are left automatically):
      the bot quietly keeps notes of the conversation (tg_log tab),
@@ -125,7 +126,7 @@ function newsGemini(force) {
    Automatic: 9 a.m. follow-up in each group for to-dos that are due or overdue (each item at most every 2 days);
               9 p.m. recap of busy groups to Timothy privately.
    ====================================================================================================== */
-const TG_VERSION = '2026-12-02 15.45';
+const TG_VERSION = '2026-12-08 22.00';
 
 function tgProps_() { return PropertiesService.getScriptProperties(); }
 function tg_(method, payload) {
@@ -155,19 +156,20 @@ function tgId_() { return Date.now().toString(36) + Math.random().toString(36).s
 function tgName_(u) { return u ? [u.first_name, u.last_name].filter(String).join(' ') || u.username || 'Someone' : 'Someone'; }
 
 /* ---------- Gemini (text, voice, photo, PDF) ---------- */
-function geminiParts_(parts, asJson, temp, fast) {   // fast = Lite models first (about 1 s), for replies Timothy is waiting for
+function geminiParts_(parts, asJson, temp, fast) {   // fast = Lite models first (about 1 s), for replies Timothy is waiting for; 'best' = full models first (handwriting)
   const key = tgProps_().getProperty('GEMINI_KEY');
   if (!key) throw new Error('No Gemini key yet. Add GEMINI_KEY in Project Settings › Script properties.');
   const props = tgProps_(), bad = JSON.parse(props.getProperty('geminiBad') || '{}'), noThink = JSON.parse(props.getProperty('geminiNoThink') || '{}');
   let last = '', models = geminiModels_(key);
-  if (fast) models = models.filter(n => /lite/.test(n)).concat(models.filter(n => !/lite/.test(n)));
+  if (fast === true) models = models.filter(n => /lite/.test(n)).concat(models.filter(n => !/lite/.test(n)));
+  if (fast === 'best') models = models.filter(n => !/lite/.test(n)).concat(models.filter(n => /lite/.test(n)));
   for (const model of models) {
     for (let tries = 0; tries < 2; tries++) {
       const cfg = { temperature: temp == null ? 0.2 : temp }; if (asJson) cfg.responseMimeType = 'application/json';
       if (!noThink[model]) cfg.thinkingConfig = { thinkingLevel: 'low' };   // little thinking = quick answers
       const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
         method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-        headers: { 'x-goog-api-key': key, 'X-Server-Timeout': fast ? '25' : '40' },   // a busy Gemini must not hold the poll for minutes
+        headers: { 'x-goog-api-key': key, 'X-Server-Timeout': fast === true ? '25' : '40' },   // a busy Gemini must not hold the poll for minutes
         payload: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: cfg }) });
       const code = r.getResponseCode(), txt = r.getContentText();
       if (code === 400 && !noThink[model] && /thinking/i.test(txt)) { noThink[model] = 1; props.setProperty('geminiNoThink', JSON.stringify(noThink)); tries--; continue; }
@@ -254,6 +256,7 @@ const TG_HELP = [
   '• "Note: …" or "Catatan: …" → saved word for word in HQ Notes › Telegram',
   '• "Idea: sermon on Nehemiah 4" → a note in HQ Notes',
   '• a receipt photo → Money (cash out)',
+  '• a photo of your OOD notes with the caption "OOD: Andrew" → typed up, sorted by the 5K, filed in HQ Notes › OOD',
   '• "What\'s on tomorrow?" / "Sermons on Nehemiah?" → an answer from HQ',
   '',
   '/today – brief · /tasks – open tasks · /news – news · /notes – today\'s chat notes now',
@@ -282,10 +285,11 @@ function pollTelegram() {
         try { tgUpdate_(u, log); } catch (e) { Logger.log('Update ' + u.update_id + ' failed: ' + (e.message || e)); }
       });
       tgAppend_('tg_log', log);
+      tgOodFlush_();   // OOD photos of one album are filed together, after the whole batch has arrived
     } while (Number(props.getProperty('tgAwake') || 0) > Date.now() && Date.now() - start < 45000);
   } finally { lock.releaseLock(); }
 }
-let tgHeard_ = '';   // what Gemini heard in a voice note, so the day's note keeps the words
+let tgHeard_ = '', tgEdited_ = false;   // what Gemini heard in a voice note, so the day's note keeps the words
 function tgUpdate_(u, log) {
   const owner = tgProps_().getProperty('TELEGRAM_CHAT');
   if (u.my_chat_member) return tgMembership_(u.my_chat_member);
@@ -296,13 +300,14 @@ function tgUpdate_(u, log) {
     if (!owner && /^\/start/.test(text)) { tgProps_().setProperty('TELEGRAM_CHAT', chat); return tgSay_('Hi Timothy, this bot is now linked to your HQ.\n\n' + TG_HELP, chat); }
     if (chat !== owner) return;   // strangers in private are ignored
     tgProps_().setProperty('tgAwake', String(Date.now() + 3 * 60000));
-    tgHeard_ = '';
+    tgHeard_ = ''; tgEdited_ = !!u.edited_message;
     try { tgPrivate_(m); } catch (e) { tgSay_('Sorry, that didn\'t work: ' + tgEsc_(e.message || e)); }
     if (!/^\//.test(text) && !u.edited_message) {   // every private message also goes into today's "TJC PA" note
       const pv = m.voice || m.audio, pk = pv ? 'voice' : m.photo ? 'photo' : m.document ? 'file' : text ? 'text' : '';
       if (pk) { const d = new Date(m.date * 1000);
         log.push({ id: chat + ':' + m.message_id, chat, group: TG_PRIVATE, date: Utilities.formatDate(d, TZ, 'yyyy-MM-dd'), time: Utilities.formatDate(d, TZ, 'HH:mm'), ts: m.date, from: 'Timothy',
-          text: (m.forward_origin || m.forward_date ? '[forwarded] ' : '') + (tgHeard_ ? '[voice] ' + tgHeard_ : text || (pk === 'photo' ? '[photo]' : pk === 'file' ? '[file: ' + (m.document.file_name || '') + ']' : '')),
+          text: tgOodCap_(text) !== null ? '[OOD notes: ' + text.split('\n')[0].slice(0, 60) + ' — filed in HQ Notes › OOD]' :   // pastoral notes stay in the person's OOD note only
+            (m.forward_origin || m.forward_date ? '[forwarded] ' : '') + (tgHeard_ ? '[voice] ' + tgHeard_ : text || (pk === 'photo' ? '[photo]' : pk === 'file' ? '[file: ' + (m.document.file_name || '') + ']' : '')),
           kind: tgHeard_ ? 'text' : pk, file: pv && !tgHeard_ ? pv.file_id : '' }); }
     }
     return;
@@ -570,6 +575,8 @@ function tgPrivate_(m) {
   const voice = m.voice || m.audio, photo = m.photo && m.photo.length ? m.photo[m.photo.length - 1] : null;
   const doc = m.document && /^(application\/pdf|image\/)/.test(m.document.mime_type || '') ? m.document : null;
   const fwd = !!(m.forward_date || m.forward_origin);
+  const oodCap = tgOodCap_(text), album = m.media_group_id ? String(m.media_group_id) : '';
+  if (oodCap !== null || (album && tgOodAlbum_(album))) return tgEdited_ ? null : tgOodQueue_(m, oodCap, photo, doc, album);
   if (!text && !voice && !photo && !doc) return tgSay_('I can take text, voice notes, forwarded messages, photos of receipts and PDFs.');
   const noteCmd = text.match(/^(?:note|notes|catatan|\/note)\s*[:：\-–]?\s*([\s\S]*)$/i);
   if (noteCmd && (/^\/note/i.test(text) || /^(note|notes|catatan)\s*[:：\-–]/i.test(text))) {   // "Note: …" = saved word for word, no guessing
@@ -757,3 +764,170 @@ function setupTelegramAndNews() {
 function testNews() { return newsGemini(true); }
 /** Optional check: is a webhook still set, and are messages waiting? */
 function telegramStatus() { const w = tg_('getWebhookInfo', {}); const msg = 'Webhook: ' + (w.url || 'off') + ' · waiting: ' + w.pending_update_count + (w.last_error_message ? ' · last error: ' + w.last_error_message : ''); Logger.log(msg); return msg; }
+
+/* ======================================================================================================
+   OOD NOTES FROM PHOTOS (Timothy, 8 Dec 2026; to-do #17)
+   Private chat: a photo (or an album of pages), a scanned PDF, or typed text, with the caption "OOD: Andrew"
+   (a date or place may follow: "OOD: Andrew 12 Dec, Starbucks"). Then:
+     Gemini reads the handwriting (full models first), sorts every point into the 5K plus KOMID, PR, Doakan and
+     Next OOD, and writes [?] for words it can't read. It never adds advice.
+     The scans are kept in Drive Claude/HQ Notes/Attachments/OOD.
+     The person's HQ note "OOD – Andrew" (id ood-<name>, Notes folder "OOD", tag ood) gets the meeting at the top of
+     its "Meetings" heading; everything under that heading stays as it is, Timothy's own edits included.
+     The part above it (5K now, Open PR, Doakan, Next OOD) is rewritten by Gemini from the whole note each time.
+     PR items Timothy ticked are left out of Open PR next time.
+   The private chat's day note only says "[OOD notes: …]", so pastoral notes live in one place.
+   ====================================================================================================== */
+const OOD_FOLDER = 'OOD';
+const OOD_AREAS = [['kerohanian', 'Kerohanian'], ['keluarga', 'Keluarga'], ['keuangan', 'Keuangan'], ['kesehatan', 'Kesehatan'], ['keterampilan', 'Keterampilan / Kerja']];
+let tgOodBuf_ = {};   // pages waiting to be filed, by album (all photos of one album arrive in the same poll)
+
+/** "OOD: Andrew 12 Dec" → "Andrew 12 Dec"; "OOD" alone → ""; any other text → null. */
+function tgOodCap_(text) { const m = String(text || '').match(/^\s*\/?ood\b\s*[:：\-–—,]?\s*([\s\S]*)$/i); return m ? m[1].trim() : null; }
+function tgOodList_(v) { return (Array.isArray(v) ? v : v ? [v] : []).map(x => String(x == null ? '' : x).trim()).filter(String); }
+function tgOodSlug_(name) { return 'ood-' + String(name).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40); }
+function tgOodDay_(d, withYear) { return Utilities.formatDate(new Date(d + 'T12:00:00'), TZ, withYear ? 'EEE d MMM yyyy' : 'EEE d MMM'); }
+/** Is this album already known as OOD pages? (The caption sits on one photo only; the rest of the album has none.) */
+function tgOodAlbum_(album) {
+  if (tgOodBuf_[album]) return true;
+  const a = JSON.parse(tgProps_().getProperty('tgOodMg') || '{}')[album];
+  return !!(a && Date.now() - a.at < 15 * 60000);
+}
+function tgOodQueue_(m, cap, photo, doc, album) {
+  const key = album || 'm' + m.message_id, props = tgProps_();
+  let b = tgOodBuf_[key];
+  if (!b) { const prev = album ? JSON.parse(props.getProperty('tgOodMg') || '{}')[album] : null; b = tgOodBuf_[key] = { cap: prev ? prev.cap : '', files: [] }; }
+  if (cap) b.cap = cap;
+  if (photo) b.files.push({ id: photo.file_id, mime: 'image/jpeg' });
+  if (doc) b.files.push({ id: doc.file_id, mime: doc.mime_type || 'application/pdf' });
+  if (album) {   // remembered 15 min, in case the album's last photos only arrive in the next poll
+    const all = JSON.parse(props.getProperty('tgOodMg') || '{}');
+    Object.keys(all).forEach(k => { if (Date.now() - all[k].at > 15 * 60000) delete all[k]; });
+    all[album] = { cap: b.cap, at: Date.now() }; props.setProperty('tgOodMg', JSON.stringify(all));
+  }
+}
+function tgOodFlush_() {
+  const buf = tgOodBuf_, keys = Object.keys(buf); tgOodBuf_ = {};
+  keys.forEach(k => {
+    try { tgOodFile_(buf[k]); }
+    catch (e) {
+      Logger.log('OOD notes not filed: ' + (e.message || e));
+      try { tgSay_('⚠️ I couldn\'t file those OOD notes: ' + tgEsc_(e.message || e) + '\nNothing was lost: the photo is still here in the chat. Send it again in a minute.'); } catch (x) {}
+    }
+  });
+}
+function tgOodFile_(b) {
+  const lines = String(b.cap || '').split('\n'), head = lines[0].trim(), typed = lines.slice(1).join('\n').trim();
+  if (!b.files.length && !typed) return tgSay_('Send the notes with it: a photo of the page with the caption <b>OOD: Andrew</b>, or type them under the first line:\nOOD: Andrew\nKerohanian: …');
+  try { tg_('sendChatAction', { chat_id: tgProps_().getProperty('TELEGRAM_CHAT'), action: 'typing' }); } catch (e) {}
+  const index = readTab_('notes_index');
+  const people = index.filter(r => /^ood-/.test(r.id) && !r.void).map(r => String(r.title).replace(/^OOD\s*[–—-]\s*/i, '').trim()).filter(String);
+  const files = b.files.slice(0, 10), blobs = files.map(f => tgFileBlob_(f.id));
+  const parts = [{ text: tgOodPrompt_(head, typed, people, blobs.length) }]
+    .concat(blobs.map((bl, i) => ({ inline_data: { mime_type: files[i].mime || bl.getContentType(), data: Utilities.base64Encode(bl.getBytes()) } })));
+  const r = geminiParts_(parts, true, 0.1, 'best');
+  const person = String(r.person || '').trim() || head.replace(/[\d,(].*$/, '').trim();
+  if (!person) return tgSay_('I couldn\'t tell whose OOD this is. Please send it again with the caption <b>OOD: Name</b>.');
+  const known = people.filter(p => p.toLowerCase() === person.toLowerCase())[0];
+  const name = known || person.replace(/\s+/g, ' ').slice(0, 40), id = tgOodSlug_(name);
+  if (id === 'ood-') return tgSay_('I couldn\'t make a note name from "' + tgEsc_(name) + '". Please send it again with the caption <b>OOD: Name</b>.');
+  const today = tgToday_(), date = /^\d{4}-\d{2}-\d{2}$/.test(r.date || '') && r.date <= today ? r.date : today;
+
+  const scans = [];   // the original pages stay the record
+  if (blobs.length) {
+    const folder = sub_(sub_(notesFolder_(), 'Attachments'), OOD_FOLDER);
+    blobs.forEach((bl, i) => {
+      const pdf = /pdf/i.test(files[i].mime);
+      bl.setName('OOD ' + name + ' ' + date + (blobs.length > 1 ? ' p' + (i + 1) : '') + (pdf ? '.pdf' : '.jpg'));
+      const f = folder.createFile(bl); scans.push({ id: f.getId(), url: f.getUrl(), pdf });
+    });
+  }
+  const how = !blobs.length ? 'typed' : files.some(f => /pdf/i.test(f.mime)) ? 'scan' : blobs.length > 1 ? blobs.length + ' photos' : 'photo';
+  const entry = tgOodEntry_(r, date, scans, how);
+
+  const row = index.filter(x => x.id === id)[0], old = row && !row.void ? readNote_(id) : '';
+  const cut = old.search(/<h2[^>]*>\s*Meetings\s*<\/h2>/i);
+  const top = cut >= 0 ? old.slice(0, cut) : '';
+  const rest = cut >= 0 ? old.slice(cut).replace(/^<h2[^>]*>\s*Meetings\s*<\/h2>/i, '') : old.replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>/i, '');
+  const logHtml = entry + rest, ticked = sessionTicked_(top), title = 'OOD – ' + name;
+  const last = row && !row.void && /^\d{4}-\d{2}-\d{2}$/.test(row.date || '') && row.date > date ? row.date : date;
+  let sum = null, sumErr = '';
+  try { sum = tgOodSummary_(name, logHtml, Object.keys(ticked)); } catch (e) { sumErr = e.message || String(e); }
+  if (!sum && !top) sum = tgOodSumFrom_(r);   // a new person: the first meeting is the summary
+  const meetings = (logHtml.match(/<h3[\s>]/gi) || []).length;
+  const html = (sum ? tgOodTop_(title, sum, ticked, last, meetings) : top) + '<h2>Meetings</h2>' + logHtml;
+  const link = writeNote_(id, title, html);
+  const fields = { title, date: last, driveLink: link, text: (title + ' ' + html.replace(/<small>[\s\S]*?<\/small>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).slice(0, 300),
+    hasCheck: /class="check"/.test(html) ? 'yes' : '', updated: today, void: '' };
+  if (row) patchRow_('notes_index', id, fields);
+  else appendRows_('notes_index', [Object.assign({ id, para: 'Areas', type: 'Church', tags: 'ood', kind: 'note', folder: OOD_FOLDER }, fields)]);
+
+  const L = tgOodList_, pr = L(r.pr), dk = L(r.doakan), unclear = L(r.unclear);
+  const msg = ['📒 <b>' + tgEsc_(title) + '</b> · ' + tgOodDay_(date) + (row && !row.void ? '' : ' · new note') + '\nFiled in HQ Notes › OOD',
+    OOD_AREAS.map(([k, l]) => (L(r[k]).length ? '✓ ' : '– ') + l.split(' ')[0]).join('  ')];
+  if (pr.length) msg.push('<b>PR:</b> ' + pr.map(tgEsc_).join('; '));
+  if (dk.length) msg.push('<b>Doakan:</b> ' + dk.map(tgEsc_).join('; '));
+  if (unclear.length) msg.push('⚠️ Couldn\'t read: ' + unclear.map(tgEsc_).join(', ') + '. They are marked [?] in the note; please fix them there.');
+  if (!known && people.length) msg.push('<i>This is a new person in OOD. If it should have gone to someone you already have, tell Claude and the notes get merged.</i>');
+  if (sumErr && top) msg.push('<i>The meeting is saved, but the summary at the top couldn\'t be refreshed this time (' + tgEsc_(sumErr) + ').</i>');
+  tgSay_(msg.join('\n'));
+}
+function tgOodPrompt_(head, typed, people, pages) {
+  return [
+    'Timothy is a pastor in Jakarta (GPKdI BCC). These are his notes from an OOD (one-on-one discipleship) meeting, ' +
+      (pages ? 'handwritten or scanned on the ' + pages + ' attached page(s)' : 'typed below') + '. Indonesian, English or mixed, with his own short forms.',
+    'Caption he wrote: "' + head + '" (the person\'s name, maybe the date or place).',
+    typed ? 'Typed notes:\n"""\n' + typed + '\n"""' : '',
+    people.length ? 'People he already has OOD notes for: ' + people.join(', ') + '. If the caption or page means one of them (nickname, spelling, first name only), use that exact name.' : '',
+    'Today is ' + Utilities.formatDate(new Date(), TZ, 'EEEE yyyy-MM-dd') + ' (Asia/Jakarta).',
+    'Read every word. Never invent anything or add advice: keep his words and his language, expand only short forms you are sure of. Write [?] where you cannot read a word, and list those words or lines in "unclear".',
+    'Put each point in ONE list: kerohanian (walk with God, quiet time, Bible, prayer, worship, church life), keluarga (parents, siblings, dating, marriage, children, home), ' +
+      'keuangan (money, income, savings, debt, giving, budget), kesehatan (body, sleep, exercise, rest, emotions, stress), keterampilan (work, job, business, studies, skills, calling, career), ' +
+      'komid (KOMID, small group, serving or ministry), other (anything that fits none).',
+    'pr = homework he gave (one item each); doakan = prayer requests; next = what to follow up or ask at the next OOD.',
+    'person = whose OOD this is. date = the meeting date as yyyy-mm-dd from the caption, else from the page, else "". Dates are day/month ("12/12", "12 Des"); take the most recent such date, never after today. place = where they met, if written.',
+    'Return JSON only: {"person":"","date":"","place":"","kerohanian":[],"keluarga":[],"keuangan":[],"kesehatan":[],"keterampilan":[],"komid":[],"other":[],"pr":[],"doakan":[],"next":[],"unclear":[]}'
+  ].filter(String).join('\n');
+}
+function tgOodEntry_(r, date, scans, how) {
+  const e = tgEsc_, L = tgOodList_, items = [];
+  OOD_AREAS.concat([['komid', 'KOMID / Pelayanan'], ['other', 'Lain-lain']]).forEach(([k, l]) => { const v = L(r[k]); if (v.length) items.push('<li><b>' + e(l) + ':</b> ' + v.map(e).join('; ') + '</li>'); });
+  let h = '<h3>' + e(tgOodDay_(date, true)) + (String(r.place || '').trim() ? ' · ' + e(String(r.place).trim()) : '') + '</h3>';
+  if (items.length) h += '<ul>' + items.join('') + '</ul>';
+  [['pr', 'PR'], ['doakan', 'Doakan'], ['next', 'Next OOD']].forEach(([k, l]) => { const v = L(r[k]); if (v.length) h += '<p><b>' + l + ':</b></p><ul>' + v.map(x => '<li>' + e(x) + '</li>').join('') + '</ul>'; });
+  if (L(r.unclear).length) h += '<p><small>⚠️ Couldn\'t read: ' + L(r.unclear).map(e).join(', ') + '. Please check against the scan.</small></p>';
+  scans.forEach((s, i) => { h += s.pdf ? '<p><a href="' + e(s.url) + '" target="_blank">Scan' + (scans.length > 1 ? ' ' + (i + 1) : '') + ' (PDF)</a></p>'
+    : '<p><img src="https://drive.google.com/thumbnail?id=' + e(s.id) + '&amp;sz=w1200" alt="OOD notes, page ' + (i + 1) + '"></p>'; });
+  return h + '<p><small>From Telegram (' + e(how) + ') · ' + Utilities.formatDate(new Date(), TZ, 'd MMM yyyy HH:mm') + '</small></p>';
+}
+/** The top of the note, rewritten from all the meetings (only what the notes say). */
+function tgOodSummary_(name, logHtml, done) {
+  const notes = logHtml.replace(/<img[^>]*>/gi, '').replace(/<h3[^>]*>/gi, '\n## ').replace(/<\/(h3|li|p)>/gi, '\n').replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+    .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, 30000);
+  return geminiParts_([{ text: [
+    'These are a pastor\'s OOD (one-on-one discipleship) notes about ' + name + ', one "##" heading per meeting with its date, newest first. Write the summary that sits at the top of the note.',
+    'For each of the 5K (kerohanian, keluarga, keuangan, kesehatan, keterampilan) write 1–2 short sentences on where ' + name + ' is now, newest facts first, in the notes\' own language (an Indonesian/English mix is fine). If the notes say nothing about an area, write "".',
+    'pr_open = homework not yet reported done, newest first, at most 6' + (done.length ? '. Already ticked done, leave these out: ' + done.join(' | ') : '') + '.',
+    'doakan = current prayer requests, at most 5. next = 1–2 things to ask or follow up at the next OOD.',
+    'Use only what the notes say: no advice, no new facts.',
+    'Return JSON only: {"kerohanian":"","keluarga":"","keuangan":"","kesehatan":"","keterampilan":"","pr_open":[],"doakan":[],"next":""}',
+    'NOTES:\n' + notes
+  ].join('\n') }], true, 0.2, 'best');
+}
+function tgOodSumFrom_(r) {
+  const s = { pr_open: tgOodList_(r.pr), doakan: tgOodList_(r.doakan), next: tgOodList_(r.next).join('; ') };
+  OOD_AREAS.forEach(([k]) => { s[k] = tgOodList_(r[k]).join('; '); });
+  return s;
+}
+function tgOodTop_(title, s, ticked, last, meetings) {
+  const e = tgEsc_, L = tgOodList_, key = t => e(t).replace(/\s+/g, ' ').trim().toLowerCase();
+  let h = '<h1>' + e(title) + '</h1><p><small>Last OOD: ' + e(tgOodDay_(last, true)) + ' · ' + meetings + ' meeting' + (meetings === 1 ? '' : 's') + ' below. ' +
+    'The Telegram bot rewrites this summary after each OOD; everything under "Meetings" stays as you leave it.</small></p>';
+  h += '<h2>5K now</h2><ul>' + OOD_AREAS.map(([k, l]) => { const t = String(s[k] || '').trim(); return '<li><b>' + e(l) + ':</b> ' + (t ? e(t) : '<i>gap – nothing in the notes yet</i>') + '</li>'; }).join('') + '</ul>';
+  const pr = L(s.pr_open), dk = L(s.doakan), nx = String(Array.isArray(s.next) ? s.next.join('; ') : s.next || '').trim();
+  if (pr.length) h += '<h2>Open PR</h2><ul class="check">' + pr.map(p => '<li class="' + (ticked[key(p)] ? 'on' : '') + '">' + e(p) + '</li>').join('') + '</ul>';
+  if (dk.length) h += '<h2>Doakan</h2><ul>' + dk.map(x => '<li>' + e(x) + '</li>').join('') + '</ul>';
+  if (nx) h += '<h2>Next OOD</h2><p>' + e(nx) + '</p>';
+  return h;
+}
