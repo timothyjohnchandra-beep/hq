@@ -774,8 +774,8 @@ function telegramStatus() { const w = tg_('getWebhookInfo', {}); const msg = 'We
      The scans are kept in Drive Claude/HQ Notes/Attachments/OOD.
      The person's HQ note "OOD – Andrew" (id ood-<name>, Notes folder "OOD", tag ood) gets the meeting at the top of
      its "Meetings" heading; everything under that heading stays as it is, Timothy's own edits included.
-     The part above it (5K now, Open PR, Doakan, Next OOD) is rewritten by Gemini from the whole note each time.
-     PR items Timothy ticked are left out of Open PR next time.
+     The part above it (5K now as a table, Homework checklist, Doakan, Next OOD) is rewritten by Gemini from the whole note each time.
+     Homework Timothy ticked stays ticked (shown as done) when the summary is rewritten.
    The private chat's day note only says "[OOD notes: …]", so pastoral notes live in one place.
    ====================================================================================================== */
 const OOD_FOLDER = 'OOD';
@@ -908,25 +908,28 @@ function tgOodSummary_(name, logHtml, done) {
   return geminiParts_([{ text: [
     'These are a pastor\'s OOD (one-on-one discipleship) notes about ' + name + ', one "##" heading per meeting with its date, newest first. Write the summary that sits at the top of the note.',
     'For each of the 5K (kerohanian, keluarga, keuangan, kesehatan, keterampilan) write 1–2 short sentences on where ' + name + ' is now, newest facts first, in the notes\' own language (an Indonesian/English mix is fine). If the notes say nothing about an area, write "".',
-    'pr_open = homework not yet reported done, newest first, at most 6' + (done.length ? '. Already ticked done, leave these out: ' + done.join(' | ') : '') + '.',
+    'pr = homework he gave in the latest meetings, newest first, at most 8, each written as "<homework> (d Mon yy)" with the date it was given' +
+      (done.length ? '. These are already ticked done; keep them in the list with exactly the same words: ' + done.join(' | ') : '') + '.',
     'doakan = current prayer requests, at most 5. next = 1–2 things to ask or follow up at the next OOD.',
     'Use only what the notes say: no advice, no new facts.',
-    'Return JSON only: {"kerohanian":"","keluarga":"","keuangan":"","kesehatan":"","keterampilan":"","pr_open":[],"doakan":[],"next":""}',
+    'Return JSON only: {"kerohanian":"","keluarga":"","keuangan":"","kesehatan":"","keterampilan":"","pr":[],"doakan":[],"next":""}',
     'NOTES:\n' + notes
   ].join('\n') }], true, 0.2, 'best');
 }
 function tgOodSumFrom_(r) {
-  const s = { pr_open: tgOodList_(r.pr), doakan: tgOodList_(r.doakan), next: tgOodList_(r.next).join('; ') };
+  const s = { pr: tgOodList_(r.pr), doakan: tgOodList_(r.doakan), next: tgOodList_(r.next).join('; ') };
   OOD_AREAS.forEach(([k]) => { s[k] = tgOodList_(r[k]).join('; '); });
   return s;
 }
 function tgOodTop_(title, s, ticked, last, meetings) {
-  const e = tgEsc_, L = tgOodList_, key = t => e(t).replace(/\s+/g, ' ').trim().toLowerCase();
+  const e = tgEsc_, L = tgOodList_, key = t => String(t).replace(/\s+/g, ' ').trim().toLowerCase();
   let h = '<h1>' + e(title) + '</h1><p><small>Last OOD: ' + e(tgOodDay_(last, true)) + ' · ' + meetings + ' meeting' + (meetings === 1 ? '' : 's') + ' below. ' +
-    'The Telegram bot rewrites this summary after each OOD; everything under "Meetings" stays as you leave it.</small></p>';
-  h += '<h2>5K now</h2><ul>' + OOD_AREAS.map(([k, l]) => { const t = String(s[k] || '').trim(); return '<li><b>' + e(l) + ':</b> ' + (t ? e(t) : '<i>gap – nothing in the notes yet</i>') + '</li>'; }).join('') + '</ul>';
-  const pr = L(s.pr_open), dk = L(s.doakan), nx = String(Array.isArray(s.next) ? s.next.join('; ') : s.next || '').trim();
-  if (pr.length) h += '<h2>Open PR</h2><ul class="check">' + pr.map(p => '<li class="' + (ticked[key(p)] ? 'on' : '') + '">' + e(p) + '</li>').join('') + '</ul>';
+    'The Telegram bot rewrites this summary after each OOD; everything under "Meetings" stays as you leave it. Tick homework when it\'s done.</small></p>';
+  // 5K as a table (Timothy, 9 Dec 2026: "5K review on the table, per K, then homework, and is it done?"). HQ › People shows this part too.
+  h += '<h2>5K now</h2><table class="ntable"><tbody><tr><td><b>5K</b></td><td><b>Review</b></td></tr>' + OOD_AREAS.map(([k, l]) => { const t = String(s[k] || '').trim();
+    return '<tr><td><b>' + e(l.split(' ')[0]) + '</b></td><td>' + (t ? e(t) : '<i>Gap – nothing in the notes yet. Ask at the next OOD.</i>') + '</td></tr>'; }).join('') + '</tbody></table>';
+  const pr = L(s.pr || s.pr_open), dk = L(s.doakan), nx = String(Array.isArray(s.next) ? s.next.join('; ') : s.next || '').trim();
+  if (pr.length) h += '<h2>Homework</h2><ul class="check">' + pr.map(p => '<li class="' + (ticked[key(e(p))] ? 'on' : '') + '">' + e(p) + '</li>').join('') + '</ul>';
   if (dk.length) h += '<h2>Doakan</h2><ul>' + dk.map(x => '<li>' + e(x) + '</li>').join('') + '</ul>';
   if (nx) h += '<h2>Next OOD</h2><p>' + e(nx) + '</p>';
   return h;

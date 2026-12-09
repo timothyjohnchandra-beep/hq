@@ -294,6 +294,7 @@ main,.pane{overflow-x:hidden;overscroll-behavior-x:none}
 .ed{min-width:0;overflow-wrap:anywhere}
 .ed *{max-width:100%!important;box-sizing:border-box}
 .ed table{table-layout:fixed;width:100%!important}
+.oodv{min-height:0;font-size:15px}.oodv h2{font-size:17px}.oodv .ntable td:first-child{width:118px;overflow-wrap:normal}
 .ed td,.ed th{overflow-wrap:anywhere}
 .cgroup button:disabled{opacity:.3}
 html.editing,html.editing body{background:var(--card)}
@@ -1195,12 +1196,26 @@ function people(){
   <button class="bcard" data-a="bf" data-v="nonext" aria-pressed="${bf==='nonext'}"><div class="big">${noNext.length}</div><span>No next date</span></button>
   <button class="bcard" data-a="bf" data-v="quiet" aria-pressed="${bf==='quiet'}"><div class="big">${quiet.length}</div><span>Quiet 30+ days</span></button>
   <button class="bcard" data-a="bf" data-v="bday" aria-pressed="${bf==='bday'}"><div class="big">${bd.length}</div><span>Birthdays this week</span></button></div>
+ ${(()=>{const od=all.filter(p=>oodNote(p)).sort((a,b)=>(oodNote(a).date||'').localeCompare(oodNote(b).date||''));return od.length?`<h2>Discipleship (OOD) <span class="n">${od.length}</span></h2>${grp(od.map(p=>{const n=oodNote(p);return `<div class="row nt" data-a="person" data-id="${esc(p.id)}"><span class="dot w-${esc(p.world)}"></span><div><div class="ttl">${esc(p.name)}</div><div class="meta">${n.date?'last OOD '+nice(n.date)+' · '+days(n.date,TODAY)+'d ago':'no OOD date yet'}</div></div>${n.date&&days(n.date,TODAY)>60?'<span class="pill" style="color:var(--red)">Overdue</span>':'<span></span>'}</div>`}),'')}`:''})()}
  <h2>Waiting for a reply <span class="n">${all.filter(p=>yes(p.waiting)).length}</span></h2>${grp(all.filter(p=>yes(p.waiting)).map(pr),'No one to wait on.')}
  <h2>${bf?{nonext:'No next date',quiet:'Quiet 30+ days',bday:'Birthdays this week'}[bf]:'Everyone'} <span class="n">${list.length}</span>${bf?'<button class="btn link act" data-a="bf" data-v="">Show all</button>':'<button class="btn link act" data-a="contactsadd">From Google Contacts</button><button class="btn link" data-a="newperson">Add person</button>'}</h2>${grp(list.map(pr),'Nobody here yet.')}`}
+/* OOD in People (Timothy, 9 Dec 2026): a person's OOD note (ood-<name>, Notes › OOD) shows its top part — 5K table, Homework
+   checklist, Doakan, Next OOD — on their People page; homework can be ticked there. Matched by full name, then first name. */
+const oodSlug=s=>'ood-'+String(s||'').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
+function oodNote(p){const ids=[oodSlug(p.name),oodSlug(String(p.name).split(' ')[0])];return D.notes_index.find(n=>!yes(n.void)&&ids.includes(n.id))}
+function oodTop(html){const t=document.createElement('template');t.innerHTML=cleanAI(String(html||'').split(/<h2[^>]*>\s*Meetings\s*<\/h2>/i)[0]);
+ const h1=t.content.querySelector('h1');if(h1){const nx=h1.nextElementSibling;h1.remove();if(nx&&nx.tagName==='P'&&nx.querySelector('small'))nx.remove()}
+ t.content.querySelectorAll('ul.check>li').forEach((li,i)=>{li.dataset.a='oodtick';li.dataset.i=i});return t.innerHTML}
+function oodBlock(p){const n=oodNote(p);if(!n)return'';
+ if(BODY[n.id]==null&&live())api({action:'note',id:n.id}).then(j=>{BODY[n.id]=j.html||'';persist();const f=$('#pf-n');if(f&&f.dataset.pid===p.id)personPane(p)}).catch(()=>{});
+ const open=[...String(BODY[n.id]||'').split(/<h2[^>]*>\s*Meetings/i)[0].matchAll(/<li class="(on)?"/g)].filter(m=>!m[1]).length;
+ return `<h2>OOD · 5K <span class="n">${n.date?'last '+nice(n.date):''}</span></h2><div class="ed oodv" data-note="${esc(n.id)}">${BODY[n.id]==null?'<p class="meta">Loading…</p>':oodTop(BODY[n.id])||'<p class="meta">Nothing above “Meetings” yet.</p>'}</div>
+ <div class="prow" style="margin:8px 0 16px"><button class="btn" data-a="pnote" data-id="${esc(n.id)}">Open full OOD note</button><span class="meta">${open} homework open · tick a circle when it’s done</span></div>`}
 function personPane(p){
  openPane(`<div class="detail"><div class="dhead">${back}<button class="btn link" data-a="pvoid" data-id="${esc(p.id)}" style="margin-left:auto">Remove</button></div>
- <div class="field"><label for="pf-n">Name</label><input type="text" id="pf-n" value="${esc(p.name)}"></div>
+ <div class="field"><label for="pf-n">Name</label><input type="text" id="pf-n" data-pid="${esc(p.id)}" value="${esc(p.name)}"></div>
  <div class="prow" style="margin-bottom:16px">${wa(p)}<button class="btn y" data-a="contact" data-id="${esc(p.id)}">Log contact today</button><button class="btn" data-a="wait" data-id="${esc(p.id)}">${yes(p.waiting)?'Got a reply':'Waiting for reply'}</button></div>
+ ${oodBlock(p)}
  <div class="two"><div class="field"><label for="pf-w">World</label><select id="pf-w">${['church','company','personal'].map(w=>`<option ${p.world===w?'selected':''}>${w}</option>`).join('')}</select></div><div class="field"><label for="pf-s">Role or stage</label><input type="text" id="pf-s" value="${esc(p.stage)}"></div></div>
  <div class="two"><div class="field"><label for="pf-ph">WhatsApp number</label><input type="text" id="pf-ph" inputmode="tel" value="${esc(p.phone)}" placeholder="62812..."></div><div class="field"><label for="pf-b">Birthday</label><input type="date" id="pf-b" value="${esc(p.birthday||'')}"></div></div>
  <div class="two"><div class="field"><label>Last contact</label><input type="date" value="${esc(p.lastContact||'')}" disabled></div><div class="field"><label for="pf-nd">Next follow-up</label><input type="date" id="pf-nd" value="${esc(p.nextDate||'')}"></div></div>
@@ -1568,6 +1583,8 @@ document.addEventListener('click',async e=>{
  if(a==='pw'){UI.pw=v;UI.bf='';saveUI();people()}
  if(a==='bf'){UI.bf=UI.bf===v?'':v;saveUI();people()}
  if(a==='person')personPane(find('people',id));
+ if(a==='oodtick'){const box=el.closest('.oodv'),nid=box&&box.dataset.note,n=nid&&find('notes_index',nid);if(!n||BODY[nid]==null)return;const t=document.createElement('template');t.innerHTML=BODY[nid];
+  const li=t.content.querySelectorAll('ul.check>li')[+el.dataset.i];if(!li)return;li.classList.toggle('on');BODY[nid]=t.innerHTML;touchNote(nid);el.classList.toggle('on');buzz();say(li.classList.contains('on')?'Marked done.':'Marked not done.')}
  if(a==='newperson'){const p={id:uid(),name:'New person',world:UI.pw==='all'?'church':UI.pw,stage:'',tags:'',phone:'',lastContact:'',nextDate:'',nextAction:'',waiting:'',birthday:'',notes:'',void:''};D.people.push(p);touch('people');people();personPane(p)}
  if(a==='contact'){e.stopPropagation();const p=find('people',id);p.lastContact=TODAY;p.nextDate=iso(14);p.waiting='';touch('people');buzz();people();if(pane.classList.contains('open')||innerWidth>1100)personPane(p);say(`Logged. Next follow-up with ${p.name} on ${nice(p.nextDate)}.`)}
  if(a==='wait'){const p=find('people',id);p.waiting=yes(p.waiting)?'':'1';touch('people');people();personPane(p)}
