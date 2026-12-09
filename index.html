@@ -307,6 +307,7 @@ html.editing,html.editing body{background:var(--card)}
 .nb ol{list-style:none;margin:0;padding:0}.nb li{padding:8px 0;border-top:.5px solid var(--line)}.nb li:first-child{border-top:0}
 .nb li a{color:var(--ink);font-weight:600;text-decoration:none;font-size:15px}.nb li p{margin:2px 0 0;color:var(--mut);font-size:14px;line-height:1.4}
 .nb .tag{display:inline-block;font-size:11px;font-weight:600;border-radius:6px;padding:1px 6px;margin-right:6px;background:var(--accsoft);color:var(--ink);vertical-align:1px}
+.pri .cos-ol li{padding-left:0;display:flex;gap:10px;align-items:flex-start}.pri .cos-ol li::before{display:none}.pri .cos-ol li>div{flex:1;min-width:0}.pri .chk{margin-top:6px;width:24px;height:24px}.pri li.pdone>div{text-decoration:line-through;opacity:.5}.plink{background:none;border:0;padding:0;color:var(--acc);font:inherit;font-weight:600;font-size:14px;cursor:pointer}.plink.red{color:#ff3b30;font-size:13px;margin-top:4px}.ped{padding:10px 0;border-bottom:.5px solid color-mix(in srgb,var(--mut) 30%,transparent);display:flex;flex-direction:column;gap:6px}.ped .pt,.ped .ps{width:100%;font:inherit;font-size:16px;padding:8px 10px;border-radius:9px;border:1px solid color-mix(in srgb,var(--mut) 40%,transparent);background:var(--card,#fff);color:inherit;box-sizing:border-box}.ped .ps{font-size:15px;resize:vertical}.ped .plink{align-self:flex-start}.pri.editing .btn{margin-top:10px}
 .docm{color:var(--acc);font-weight:600}.cos{margin-top:12px}.cos-ol{counter-reset:p}.cos-ol li{counter-increment:p;padding-left:26px;position:relative}.cos-ol li::before{content:counter(p);position:absolute;left:0;top:9px;width:18px;height:18px;border-radius:9px;background:#ffd60a;font-size:11px;font-weight:700;text-align:center;line-height:18px}
 .nb details summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:14px;padding:6px 0;list-style:none}.nb details summary::-webkit-details-marker{display:none}.nb details[open] summary{display:none}
 .cfab{position:fixed;right:18px;bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:15;display:flex;align-items:center;gap:6px;border:0;border-radius:24px;padding:11px 16px;background:#c6613f;color:#fff;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.18);cursor:pointer}
@@ -427,7 +428,7 @@ const CHECK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const ls={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
 /* ---------- state ---------- */
-const VERSION='42 · 3 Dec 2026';
+const VERSION='43 · 9 Dec 2026';
 const TABS=['tasks','people','notes_index','places','habits','books','highlights','cashbooks','cash_entries','briefs','reading_log','sermons','notebooks'];
 let cfg=ls.get('hq-cfg',{});
 const live=()=>!!(cfg.url&&cfg.token);
@@ -510,7 +511,7 @@ async function load(){
  syncState={s:'loading'};showSync();
  try{
   if(dirty.size||dirtyNotes.size)await flush();
-  const j=await api({action:'all'});const keep=D||{};D=j.data;cashNeedsScript=!Array.isArray(j.data.cash_entries);TABS.forEach(t=>{if((dirty.has(t)||!Array.isArray(D[t]))&&keep[t])D[t]=keep[t]});ensure();persist();
+  const j=await api({action:'all'});const keep=D||{};D=j.data;cashNeedsScript=!Array.isArray(j.data.cash_entries);TABS.forEach(t=>{if((dirty.has(t)||!Array.isArray(D[t]))&&keep[t])D[t]=keep[t]});ensure();applyPQ();persist();sendPQ();
   syncState={s:'ok',at:hm(new Date())};render();
   api({action:'calendar',days:2}).then(c=>{EV=c.events;ls.set('hq-ev',EV);if(UI.view==='today')render()}).catch(e=>{syncState={s:'error',msg:'Calendar: '+e.message};showSync()});
   BRIEFING=1;api({action:'brief'}).then(b=>{BRIEFING=0;BRIEF=b.brief;ls.set('hq-brief',BRIEF);if(UI.view==='today')render()}).catch(e=>{BRIEFING=0;BRIEFERR=e.message;if(UI.view==='today')render()});
@@ -518,7 +519,7 @@ async function load(){
   if(!VERSE||VERSE.day!==TODAY||!VERSE.ref||/verse of the day/i.test(VERSE.ref)||!VERSE.v3)api({action:'verse'}).then(v=>{VERSE=fixVerse({...v.verse,day:TODAY,v3:1});ls.set('hq-verse',VERSE);if(UI.view==='today')render()}).catch(e=>{VERSE={day:TODAY,err:/Unknown action/.test(e.message)?'old':e.message};if(UI.view==='today')render()});
  }catch(e){ensure();syncState={s:'error',msg:e.message};render()}
  showSync()}
-addEventListener('online',()=>flush());
+addEventListener('online',()=>{flush();sendPQ()});
 
 /* ---------- ui basics ---------- */
 const view=$('#view'),pane=$('#pane'),toast=$('#toast');
@@ -574,8 +575,26 @@ function newsBrief(){
 /* Chief of Staff (from the morning brief, briefs tab): section priority = today's priorities, section keymail = key emails. */
 function cosRows(sec){const rows=(D.briefs||[]).filter(r=>!yes(r.void)&&r.date&&r.section===sec);if(!rows.length)return {day:'',b:[]};const day=rows.map(r=>r.date).sort().pop();return {day,b:rows.filter(r=>r.date===day).sort((x,y)=>(+x.n||0)-(+y.n||0))}}
 function cosLi(r){return `<li>${r.link?`<a href="${safeUrl(r.link)}" target="_blank" rel="noopener">`:'<span>'}${r.tag?`<span class="tag">${esc(r.tag)}</span>`:''}${esc(r.title)}${r.link?'</a>':'</span>'}${r.summary?`<p>${esc(r.summary)}</p>`:''}</li>`}
-function priorities(){const {day,b}=cosRows('priority');if(!b.length)return'';
- return `<section class="nb cos" aria-label="Today's priorities"><div class="nb-h"><b>Today's priorities${day!==TODAY?' · '+esc(nice(day)):''}</b></div><ol class="cos-ol">${b.map(cosLi).join('')}</ol></section>`}
+function priorities(){const {day,b}=cosRows('priority');if(!b.length&&!PEDIT)return'';
+ const left=b.filter(r=>!yes(r.done)).length;
+ const head=`<div class="nb-h"><b>Today's priorities${day&&day!==TODAY?' · '+esc(nice(day)):''}${b.length&&!PEDIT?` · ${b.length-left} of ${b.length} done`:''}</b><button class="plink" data-a="pedit">${PEDIT?'Done':'Edit'}</button></div>`;
+ if(PEDIT)return `<section class="nb cos pri editing" aria-label="Today's priorities">${head}<div class="pedl">${b.map(r=>`<div class="ped" data-id="${esc(r.id)}"><input type="text" class="pt" value="${esc(r.title)}" placeholder="Priority" aria-label="Priority"><textarea class="ps" rows="2" placeholder="Note (optional)" aria-label="Note">${esc(r.summary||'')}</textarea><button class="plink red" data-a="pdel" data-id="${esc(r.id)}">Remove</button></div>`).join('')}</div><button class="btn" data-a="padd">+ Add a priority</button></section>`;
+ return `<section class="nb cos pri" aria-label="Today's priorities">${head}<ol class="cos-ol">${b.map(r=>`<li class="${yes(r.done)?'pdone':''}"><button class="chk${yes(r.done)?' on':''}" data-a="ptick" data-id="${esc(r.id)}" aria-label="${yes(r.done)?'Mark not done':'Mark done'}">${CHECK}</button><div>${cosLi(r).slice(4,-5)}</div></li>`).join('')}</ol></section>`}
+/* Ticks and edits go to the briefs tab one row at a time (patch), so the morning brief's other rows are never rewritten.
+   If the Sheet can't be reached, the change waits on this device (hq-ppatch) and is sent again on the next load. */
+let PEDIT=false,PQ=ls.get('hq-ppatch',[]);
+function pPatch(id,fields){const r=(D.briefs||[]).find(x=>x.id===id);if(r)Object.assign(r,fields);fields.updated=TODAY;persist();
+ if(!live()){say('Saved on this device.');return}PQ.push({id,fields});ls.set('hq-ppatch',PQ);sendPQ()}
+let pqBusy=false;
+async function sendPQ(){if(pqBusy||!PQ.length||!live())return;pqBusy=true;
+ try{while(PQ.length){await post({action:'patch',name:'briefs',id:PQ[0].id,fields:PQ[0].fields});PQ.shift();ls.set('hq-ppatch',PQ)}}
+ catch(e){say("Couldn't save your priorities to the Sheet: "+e.message+" They're kept on this device and will be sent next time HQ loads.")}
+ finally{pqBusy=false}}
+function applyPQ(){PQ.forEach(q=>{const r=(D.briefs||[]).find(x=>x.id===q.id);if(r)Object.assign(r,q.fields);else (D.briefs=D.briefs||[]).push({id:q.id,...q.fields})})}
+function pSave(){const box=view.querySelector('.pri.editing');if(!box)return;let n=0;
+ box.querySelectorAll('.ped').forEach(el=>{const r=(D.briefs||[]).find(x=>x.id===el.dataset.id);if(!r)return;const t=el.querySelector('.pt').value.trim(),m=el.querySelector('.ps').value.trim();
+  if(!t){pPatch(r.id,{void:'true'});n++}else if(t!==(r.title||'')||m!==(r.summary||'')){pPatch(r.id,{title:t,summary:m});n++}});
+ return n}
 function keyMail(){const {day,b}=cosRows('keymail');if(!b.length)return'';
  return `<section class="nb cos" aria-label="Key emails"><div class="nb-h"><b>Key emails · from Claude${day!==TODAY?' · '+esc(nice(day)):''}</b></div><ol>${b.map(cosLi).join('')}</ol></section>`}
 /* Today sections open and close like Apple's grouped lists; the choice is remembered on this device. */
@@ -1531,6 +1550,11 @@ document.addEventListener('click',async e=>{
   window.open('https://claude.ai/new?q='+encodeURIComponent(pr),'_blank','noopener');return}
  if(a==='focus'){FSEL=v;ls.set('hq-fsel',v);const s=view.querySelector('.pe');if(s){s.outerHTML=focusRing()}return}
  if(a==='tsall'){const open=el.textContent==='Open all';view.querySelectorAll('details.tsec').forEach(d=>{d.open=open;TSO[d.dataset.ts]=open});ls.set('hq-today-open',TSO);tsLabel();return}
+ if(a==='ptick'){e.stopPropagation();buzz();const r=(D.briefs||[]).find(x=>x.id===id);if(!r)return;pPatch(id,{done:yes(r.done)?'':'true'});render();const c=document.querySelector(`.chk[data-id="${CSS.escape(id)}"]`);c&&c.classList.add('pop');return}
+ if(a==='pedit'){if(PEDIT){const n=pSave();PEDIT=false;render();if(n)say(n===1?'Priority saved.':n+' changes saved.')}else{PEDIT=true;render();const f=view.querySelector('.pri .pt');f&&f.focus()}return}
+ if(a==='pdel'){const r=(D.briefs||[]).find(x=>x.id===id);if(!r)return;pSave();pPatch(id,{void:'true'});render();say('Removed. It stays in your Sheet, marked void.');return}
+ if(a==='padd'){pSave();const {day,b}=cosRows('priority');const d=day||TODAY,nid='b-'+d+'-p-'+uid();(D.briefs=D.briefs||[]).push({id:nid});pPatch(nid,{date:d,section:'priority',n:String(Math.max(0,...b.map(r=>+r.n||0))+1),tag:'',title:'',summary:'',link:'',void:''});
+  render();const all=view.querySelectorAll('.pri .pt');all.length&&all[all.length-1].focus();return}
  if(a==='tick'){e.stopPropagation();buzz();
   if(k==='task'){const t=find('tasks',id);t.status=t.status==='done'?'':'done';t.updated=TODAY;touch('tasks')}
   else if(k==='habit'){const h=find('habits',id);const l=(h.log||'').split(' ').filter(Boolean);h.log=(l.includes(TODAY)?l.filter(x=>x!==TODAY):[...l,TODAY].slice(-400)).join(' ');touch('habits')}
