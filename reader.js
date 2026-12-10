@@ -38,7 +38,7 @@ const COLS = { y: ['Yellow', '#ffe066'], g: ['Green', '#b6e3a8'], b: ['Blue', '#
 const DEF = { theme: 'paper', font: 'original', size: 100, lh: 1.5, sp: 0, margin: 2, justify: 1, flow: 'paginated', anim: 'slide', autoNight: 1, goal: 10, yearGoal: 24, ruler: 0, spp: 50 };
 
 let pdf = null, pdfPage = 1, pdfZoom = 1, pdfObs = null;
-let X, S, book, rend, B, el, chromeOn = true, sel = null, history = [], saveT, minT, lastAct = Date.now(), turnAt = Date.now(), speaking = false, locReady = false, curLoc = null, selLock = null;
+let X, S, book, rend, B, el, chromeOn = true, sel = null, history = [], saveT, minT, lastAct = Date.now(), turnAt = Date.now(), speaking = false, locReady = false, curLoc = null, selLock = null, pagePin = null;
 
 const $ = s => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -262,7 +262,7 @@ function makeRendition() {
   rend = book.renderTo(v, { width: '100%', height: '100%', flow: S.flow, manager: S.flow === 'scrolled' ? 'continuous' : 'default', spread: innerWidth > 1000 ? 'auto' : 'none', allowScriptedContent: true });   // Safari ignores touch/tap listeners in a frame without scripts; book scripts are stripped in cleanBook()
   edgeZones(); el.classList.toggle('scrolled', S.flow === 'scrolled');
   paint();
-  rend.on('relocated', loc => { curLoc = loc; place(); queueSave(); if (speaking) speakPage(); const now = Date.now(), dt = (now - turnAt) / 1000; turnAt = now; if (dt > 4 && dt < 240 && S.flow === 'paginated') { S.spp = Math.round(S.spp * 0.85 + dt * 0.15); saveS(); } lastAct = now; });
+  rend.on('relocated', loc => { if (selLock) return; curLoc = loc; place(); queueSave(); if (speaking) speakPage(); const now = Date.now(), dt = (now - turnAt) / 1000; turnAt = now; if (dt > 4 && dt < 240 && S.flow === 'paginated') { S.spp = Math.round(S.spp * 0.85 + dt * 0.15); saveS(); } lastAct = now; });
   rend.on('selected', (cfi, contents) => { const t = contents.window.getSelection().toString().trim(); if (!t) return; const again = sel && el.querySelector('.rsel'); sel = { cfi, text: t, contents }; if (again) placeSel(); else selBar(); lastAct = Date.now(); });
   rend.on('click', e => { lastAct = Date.now(); if (Date.now() - swiped < 500 || Date.now() - tapped < 700) return; if (sel && !e.view.getSelection().toString()) { closeSel(); } else if (!e.view.getSelection().toString()) tapZone(e); });
   rend.on('keyup', onKey);
@@ -270,7 +270,7 @@ function makeRendition() {
     try { const l = c.document.createElement('link'); l.rel = 'stylesheet'; l.href = FONTCSS; c.document.head.appendChild(l); } catch (e) {}
     const d = c.document; let t0 = null;
     if (S.flow === 'paginated') d.documentElement.style.touchAction = 'pan-y pinch-zoom';
-    d.addEventListener('touchstart', e => { lastAct = Date.now(); const t = e.touches[0]; t0 = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, at: Date.now(), drag: false } : null; }, { passive: true });
+    d.addEventListener('touchstart', e => { lastAct = Date.now(); pinPage(c); const t = e.touches[0]; t0 = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, at: Date.now(), drag: false } : null; }, { passive: true });
     d.addEventListener('touchmove', e => {
       if (!t0 || S.flow !== 'paginated' || e.touches.length !== 1) return; const t = e.touches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y;
       if (!t0.drag) { if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.2 || String(c.window.getSelection() || '').trim()) return; t0.drag = true; }
@@ -300,16 +300,33 @@ function makeRendition() {
    handle crosses the page edge, Safari scrolls to the next column and the selection runs over the whole page.
    While text is selected: the page is pinned where it was, and both ends of the selection stay between the
    first and last word on screen (like Apple Books, which stops at the page edge). */
+/* 10 Dec 2026: a long-press near the left edge made Safari scroll to the previous column BEFORE the first
+   selectionchange, so the lock pinned the wrong page (and the relocated event had already moved curLoc).
+   So the page is remembered at every touchstart while nothing is selected, snapped to a whole page, and the
+   lock uses that. The frame's own scroll (#r-view, the book's scrolling element) is pinned too. */
+function pinPage(c) {
+  if (S.flow !== 'paginated') return;
+  try { const s = c.window.getSelection(); if (s && !s.isCollapsed && String(s).trim()) return; } catch (e) {}
+  const st = stage(); if (!st) return;
+  let left = st.scrollLeft; const dl = rend && rend.manager && rend.manager.layout && rend.manager.layout.delta;
+  if (dl > 0) left = Math.round(left / dl) * dl;
+  const inner = [];
+  [el.querySelector('#r-view'), c.document && c.document.scrollingElement].forEach(n => { if (n && n !== st) inner.push([n, n.scrollLeft, n.scrollTop]); });
+  pagePin = { c, left, top: st.scrollTop, loc: curLoc, inner };
+}
 function keepOnPage(c) {
   let s; try { s = c.window.getSelection(); } catch (e) { return; }
   if (!s || s.isCollapsed || !s.rangeCount || !String(s).trim()) { selLock = null; return; }
   const st = stage(); if (!st) return;
   if (!selLock || selLock.c !== c) {
-    selLock = { c, left: st.scrollLeft, top: st.scrollTop, ps: null, pe: null };
-    try { const a = c.range(curLoc.start.cfi), b = c.range(curLoc.end.cfi); const d = c.document; const ps = d.createRange(), pe = d.createRange(); ps.setStart(a.startContainer, a.startOffset); pe.setStart(b.endContainer, b.endOffset); if (ps.compareBoundaryPoints(Range.START_TO_START, pe) < 0) { selLock.ps = ps; selLock.pe = pe; } } catch (e) {}
+    const pin = pagePin && pagePin.c === c ? pagePin : { left: st.scrollLeft, top: st.scrollTop, loc: curLoc, inner: [] };
+    selLock = { c, left: pin.left, top: pin.top, inner: pin.inner, ps: null, pe: null };
+    if (pin.loc) curLoc = pin.loc;
+    try { const a = c.range(pin.loc.start.cfi), b = c.range(pin.loc.end.cfi); const d = c.document; const ps = d.createRange(), pe = d.createRange(); ps.setStart(a.startContainer, a.startOffset); pe.setStart(b.endContainer, b.endOffset); if (ps.compareBoundaryPoints(Range.START_TO_START, pe) < 0) { selLock.ps = ps; selLock.pe = pe; } } catch (e) {}
     if (!st._hqPin) { st._hqPin = true; st.addEventListener('scroll', () => { if (selLock && S.flow === 'paginated' && (st.scrollLeft !== selLock.left || st.scrollTop !== selLock.top)) { st.scrollLeft = selLock.left; st.scrollTop = selLock.top; } }); }
   }
   if (st.scrollLeft !== selLock.left || st.scrollTop !== selLock.top) { st.scrollLeft = selLock.left; st.scrollTop = selLock.top; }
+  selLock.inner.forEach(([n, l, t]) => { if (n.scrollLeft !== l) n.scrollLeft = l; if (n.scrollTop !== t) n.scrollTop = t; });
   const { ps, pe } = selLock; if (!ps) return;
   const d = c.document, fit = (n, o) => { const r = d.createRange(); try { r.setStart(n, o); } catch (e) { return null; } if (r.compareBoundaryPoints(Range.START_TO_START, ps) < 0) return [ps.startContainer, ps.startOffset]; if (r.compareBoundaryPoints(Range.START_TO_START, pe) > 0) return [pe.startContainer, pe.startOffset]; return null; };
   const a = fit(s.anchorNode, s.anchorOffset), f = fit(s.focusNode, s.focusOffset);
@@ -533,12 +550,11 @@ function placeSel() {
   const h = box.offsetHeight || 44, bw = box.offsetWidth || 300, gap = 14, botLimit = eb.bottom - 70;
   /* iPhone/iPad draw their own Copy · Look Up · Translate menu right next to the selection and move it as the
      selection grows, so on touch screens our menu docks at the bottom of the page (top if the selection reaches there). */
-  if (matchMedia('(pointer:coarse)').matches) {
-    const dock = botLimit - eb.top - h - 6;
-    box.style.top = (r.bottom - eb.top > dock - 70 ? 56 : dock) + 'px'; box.style.left = '50%'; return;
-  }
-  let top = r.bottom - eb.top + gap + 22;
-  if (eb.top + top + h > botLimit) top = r.top - eb.top - h - gap - 46;
+  /* 10 Dec 2026 (Timothy: "closer to where I select"): on touch screens iOS draws its Copy · Look Up · Translate
+     menu just under the selection (about 45 px), so ours sits right below that; above the selection if no room. */
+  const touch = matchMedia('(pointer:coarse)').matches, clear = touch ? 58 : gap + 22;
+  let top = r.bottom - eb.top + clear;
+  if (eb.top + top + h > botLimit) top = r.top - eb.top - h - (touch ? 58 : gap + 46);
   top = Math.max(56, Math.min(top, botLimit - eb.top - h));
   const mid = (r.left + r.right) / 2 - eb.left, half = Math.min(bw, eb.width - 16) / 2;
   box.style.top = top + 'px'; box.style.left = Math.max(8 + half, Math.min(eb.width - 8 - half, mid)) + 'px';
