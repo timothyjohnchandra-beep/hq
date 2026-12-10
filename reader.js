@@ -92,7 +92,7 @@ function shell() {
 #rdr .rib{width:40px;height:40px;border-radius:20px;display:grid;place-items:center;background:var(--rui)}#rdr .rib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #rdr .rib.on svg{fill:currentColor}
 #rdr .rttl{flex:1;min-width:0;text-align:center;font-size:13px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#rdr .rview{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:pan-y pinch-zoom}#rdr .rview .epub-container{will-change:transform;-webkit-backface-visibility:hidden;backface-visibility:hidden}#rdr .redge{position:absolute;top:0;bottom:0;width:11%;z-index:3;border:0;background:transparent;padding:0;-webkit-tap-highlight-color:transparent;touch-action:pan-y}#rdr .redge.prev{left:0}#rdr .redge.next{right:0}#rdr.scrolled .redge{display:none}
+#rdr .rview{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:pan-y pinch-zoom}#rdr .rview .epub-container{will-change:transform;-webkit-backface-visibility:hidden;backface-visibility:hidden}#rdr .redge{position:absolute;top:0;bottom:0;width:18px;z-index:3;border:0;background:transparent;padding:0;-webkit-tap-highlight-color:transparent;touch-action:pan-y}#rdr .redge.prev{left:0}#rdr .redge.next{right:0}#rdr.scrolled .redge{display:none}
 #rdr .rprog{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:12px;opacity:.85;text-align:center}
 #rdr .rprog input{width:100%;accent-color:#c6613f}
 #rdr .rstat{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:30px;font-size:15px;line-height:1.5}
@@ -245,7 +245,9 @@ function cleanBook(b) {
       .replace(/(href|src|xlink:href)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2');
   });
 }
-/* Backup page turning that never depends on the book frame: thin tap/swipe strips on the left and right edges. */
+/* Backup page turning that never depends on the book frame: thin tap/swipe strips on the left and right edges.
+   10 Dec 2026: only 18 px wide, inside the empty margin. At 11% they lay over the first and last words of every
+   line, so a long-press there hit the strip, not the book: nothing (or HQ's own page) got selected. */
 function edgeZones() {
   const v = el.querySelector('#r-view'); if (!v || v.querySelector('.redge')) return;
   ['prev', 'next'].forEach(k => {
