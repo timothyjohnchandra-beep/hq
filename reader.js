@@ -272,12 +272,18 @@ function makeRendition() {
     if (S.flow === 'paginated') d.documentElement.style.touchAction = 'pan-y pinch-zoom';
     d.addEventListener('touchstart', e => { lastAct = Date.now(); pinPage(c); const t = e.touches[0]; t0 = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, at: Date.now(), drag: false } : null; }, { passive: true });
     d.addEventListener('touchmove', e => {
-      if (!t0 || S.flow !== 'paginated' || e.touches.length !== 1) return; const t = e.touches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y;
-      if (!t0.drag) { if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.2 || String(c.window.getSelection() || '').trim()) return; t0.drag = true; }
+      if (!t0 || t0.sel || S.flow !== 'paginated' || e.touches.length !== 1) return; const t = e.touches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y;
+      /* 10 Dec 2026: a long-press that starts a selection is never a page swipe. Before, dragging a selection handle
+         sideways slid the whole page with the finger, so the selection ran into the empty page edge. */
+      if (String(c.window.getSelection() || '').trim() || (!t0.drag && Date.now() - t0.at > 280)) {
+        t0.sel = true; if (t0.drag) { t0.drag = false; const st = stage(); st.style.transition = `transform 160ms ${EASE}`; st.style.transform = 'translate3d(0,0,0)'; setTimeout(snap, 180); } return;
+      }
+      if (!t0.drag) { if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.2) return; t0.drag = true; }
       if (S.anim === 'slide') { const st = stage(); st.style.transition = 'none'; st.style.transform = `translate3d(${dx * 0.9}px,0,0)`; }
     }, { passive: true });
     const end = e => {
-      if (!t0) return; const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y, dt = Date.now() - t0.at, drag = t0.drag; t0 = null;
+      if (!t0) return; const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y, dt = Date.now() - t0.at, drag = t0.drag, wasSel = t0.sel; t0 = null;
+      if (wasSel) return;
       const hasSel = !!String(c.window.getSelection() || '').trim();
       if (e.type === 'touchend' && !drag && !hasSel && Math.abs(dx) < 12 && Math.abs(dy) < 12 && dt < 400 && !(e.target.closest && e.target.closest('a[href]'))) {
         tapped = Date.now(); lastAct = tapped; if (sel) { closeSel(); return; } tapZone({ clientX: t.clientX, clientY: t.clientY, view: c.window }); return;
