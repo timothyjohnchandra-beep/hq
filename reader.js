@@ -84,6 +84,7 @@ function shell() {
   el = document.createElement('div'); el.id = 'rdr'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Reading ' + B.title);
   el.innerHTML = `<style>
 #rdr{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:var(--rbg);color:var(--rfg);font-family:Inter,-apple-system,system-ui,sans-serif}
+#rdr{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#rdr .textLayer,#rdr .textLayer span,#rdr input,#rdr textarea,#rdr [contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 #rdr button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #rdr .rtop,#rdr .rbot{display:flex;align-items:center;gap:6px;padding:8px 12px;transition:opacity .25s}
 #rdr .rtop{padding-top:calc(8px + env(safe-area-inset-top,0px))}#rdr .rbot{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
