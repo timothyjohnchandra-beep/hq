@@ -84,7 +84,8 @@ function appendBriefs_(rows) {
   } finally { lock.releaseLock(); }
 }
 /** Daily ~5:20 a.m.: Top 10 Berita Indonesia + Top 10 World News into the briefs tab (sections id and world). */
-function newsGemini(force) {
+function newsGemini() { return beat_('news', newsGemini_, arguments); }   // records the run for System health
+function newsGemini_(force) {
   force = force === true;
   const key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
   if (!key) throw new Error('No Gemini key yet. Add GEMINI_KEY in Project Settings › Script properties.');
@@ -270,7 +271,8 @@ const TG_HELP = [
 /** Runs every minute. While Timothy is chatting with the bot (3 minutes after his last private message) it keeps
  *  listening for ~50 s (Telegram long polling), so replies come in seconds instead of up to a minute.
  *  Idle minutes stay short (~1 s) to keep inside Google's daily limit for timer run time. */
-function pollTelegram() {
+function pollTelegram() { return beat_('telegram', pollTelegram_, arguments); }   // records the run for System health
+function pollTelegram_() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return;   // the previous run is still listening
   try {
@@ -445,11 +447,13 @@ function tgSaveNote_(group, res, todos, msgs) {
 }
 
 /* ---------- Hourly: 9 a.m. follow-ups in groups, 9 p.m. recap to Timothy ---------- */
-function tgHourly() {
+function tgHourly() { return beat_('tghourly', tgHourly_, arguments); }   // records the run for System health
+function tgHourly_() {
   const props = tgProps_(), hour = Number(Utilities.formatDate(new Date(), TZ, 'H')), today = tgToday_();
   if (hour === 9 && props.getProperty('tgFollowSent') !== today) { props.setProperty('tgFollowSent', today); tgFollowUp_(); }
   if (hour === 21 && props.getProperty('tgRecapSent') !== today) { props.setProperty('tgRecapSent', today); tgRecapAll_(false); }
   try { tgDailyNotes_(hour < 2 ? [tgToday_(-1), today] : [today]); } catch (e) { Logger.log('Day notes failed: ' + e.message); }
+  if (hour === 8 && props.getProperty('hbWatch') !== today) { props.setProperty('hbWatch', today); healthWatch_(); }   // one message a day if anything is late
 }
 
 /* ---------- One HQ note per chat per day (groups + Timothy's own chat with the bot) ---------- */
@@ -729,7 +733,8 @@ function briefText_(newsOnly, rows) {
   return out.length ? out.join('\n') : 'Nothing in today\'s brief yet.';
 }
 /** Every 15 min from 6 to 10 a.m.: sends the brief once Claude has written it (or the news alone at 9 if Claude hasn't). */
-function pushBrief() {
+function pushBrief() { return beat_('tgbrief', pushBrief_, arguments); }   // records the run for System health
+function pushBrief_() {
   const props = tgProps_(), now = new Date(), today = tgToday_(), hour = Number(Utilities.formatDate(now, TZ, 'H'));
   if (hour < 6 || hour > 10 || props.getProperty('tgBriefSent') === today || !props.getProperty('TELEGRAM_CHAT')) return;
   const rows = readTab_('briefs').filter(r => r.date === today && !r.void);

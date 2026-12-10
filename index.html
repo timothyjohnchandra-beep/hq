@@ -301,6 +301,9 @@ html.editing,html.editing body{background:var(--card)}
 @media(max-width:1100px){.pane.noting{box-shadow:0 400px 0 0 var(--card)}}
 .ntop::before{content:"";position:absolute;left:-14px;right:-14px;top:calc(-20px - env(safe-area-inset-top,0px));bottom:-14px;background:linear-gradient(var(--card) 62%,color-mix(in srgb,var(--card) 0%,transparent));z-index:-1;pointer-events:none}
 .circ.saving{opacity:.55;pointer-events:none}
+.hd{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--green);flex:none}.hd.bad{background:var(--red)}.hd.new{background:var(--mut);opacity:.45}
+.hcell{background:none;border:0;padding:0;font:inherit;font-size:15px;color:inherit;display:flex;align-items:center;gap:8px;cursor:pointer;text-align:left}.hcell.bad{color:var(--red);font-weight:600}
+.hrow{display:flex;gap:12px;align-items:flex-start;padding:11px 14px;border-bottom:1px solid var(--line)}.hrow:last-child{border-bottom:0}.hrow .hd{margin-top:6px}.hrow b{display:block;font-weight:600;font-size:15px}
 .nb{margin-top:12px;background:var(--card);border-radius:16px;padding:14px 16px}
 .nb-h{display:flex;gap:10px;align-items:baseline;justify-content:space-between}.nb-h b{font-size:13px;color:var(--mut);font-weight:600}.nb-h a{color:var(--acc);font-weight:600;text-decoration:none;font-size:14px;white-space:nowrap}
 .nb-t{font-size:17px;font-weight:600;margin:4px 0 2px;line-height:1.3}
@@ -429,11 +432,11 @@ const CHECK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const ls={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
 /* ---------- state ---------- */
-const VERSION='47 · 10 Dec 2026';
+const VERSION='48 · 10 Dec 2026';
 const TABS=['tasks','people','notes_index','places','habits','books','highlights','cashbooks','cash_entries','briefs','reading_log','sermons','notebooks'];
 let cfg=ls.get('hq-cfg',{});
 const live=()=>!!(cfg.url&&cfg.token);
-let BRIEFING=0,BRIEFERR='';
+let BRIEFING=0,BRIEFERR='',HEALTH=ls.get('hq-health',null),HEALTHERR='';
 let D=ls.get('hq-data',null),EV=ls.get('hq-ev',[]),BRIEF=ls.get('hq-brief',null),VERSE=ls.get('hq-verse',null);
 /* YouVersion now puts the reference at the start of the verse text: split it off (also fixes a verse saved earlier). */
 function fixVerse(v){if(!v||!v.text)return v;const m=String(v.text).match(/^((?:[1-3]\s?)?[A-Za-z][A-Za-z .]*?\s\d+:\d+(?:[-–]\d+)?(?:\s\([A-Z0-9]+\))?)\s+([\s\S]+)$/);
@@ -516,9 +519,10 @@ async function load(){
   syncState={s:'ok',at:hm(new Date())};render();
   api({action:'calendar',days:2}).then(c=>{EV=c.events;ls.set('hq-ev',EV);if(UI.view==='today')render()}).catch(e=>{syncState={s:'error',msg:'Calendar: '+e.message};showSync()});
   BRIEFING=1;api({action:'brief'}).then(b=>{BRIEFING=0;BRIEF=b.brief;ls.set('hq-brief',BRIEF);if(UI.view==='today')render()}).catch(e=>{BRIEFING=0;BRIEFERR=e.message;if(UI.view==='today')render()});
+  loadHealth();
   if(CONTACTS.day!==TODAY)fillFromContacts(true).then(r=>{if(r.n&&UI.view==='people')people()}).catch(()=>{});
   if(!VERSE||VERSE.day!==TODAY||!VERSE.ref||/verse of the day/i.test(VERSE.ref)||!VERSE.v3)api({action:'verse'}).then(v=>{VERSE=fixVerse({...v.verse,day:TODAY,v3:1});ls.set('hq-verse',VERSE);if(UI.view==='today')render()}).catch(e=>{VERSE={day:TODAY,err:/Unknown action/.test(e.message)?'old':e.message};if(UI.view==='today')render()});
- }catch(e){ensure();syncState={s:'error',msg:e.message};render()}
+ }catch(e){ensure();HEALTHERR=e.message;syncState={s:'error',msg:e.message};render()}
  showSync()}
 addEventListener('online',()=>{flush();sendPQ()});
 
@@ -661,6 +665,7 @@ function today(){
   <div><b>Next</b><div class="big">${next?(next.leave?'Leave '+next.leave:next.time):'Free'}</div><p>${next?esc(next.title)+(next.travel?` · ${next.travel} min from ${esc(next.from==='home'?'home':next.from)}`:''):'Nothing else on the calendar'}</p></div>
   <div><b>Today</b><p>${items.filter(i=>i.kind==='event').length} events · ${items.filter(i=>i.kind==='task'&&!i.done).length} tasks · ${over.length} overdue${wc.length?` · ${wc.length} with Claude`:''}</p><p style="margin-top:6px">${bd.length?'Birthdays: '+bd.slice(0,4).join(', '):'No birthdays this week'}</p></div>
   <div><b>Email</b>${BRIEF?`<p>${BRIEF.unread} unread in inbox</p>${(BRIEF.focus||[]).some(g=>g&&g.unread)?`<p style="margin-top:6px"><strong>Unread priority:</strong> ${(BRIEF.focus||[]).filter(g=>g&&g.unread).map(g=>esc(g.name)+' '+g.unread).join(' · ')}</p>`:''}`:'<p>Loading…</p>'}</div>
+  ${healthCell()}
  </section>${meetings(items)}${focusRing()}${priorities()}`)}
  ${tsec('verse','<h2>Verse of the day</h2>',`${VERSE&&VERSE.text?`<a class="verse" href="${safeUrl(VERSE.link||'https://www.bible.com/verse-of-the-day')}" target="_blank" rel="noopener">${VERSE.image?`<img src="${esc(VERSE.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<span><q>${esc(VERSE.text)}</q><b>${esc(VERSE.ref||'')}</b></span></a>`:VERSE&&VERSE.err&&VERSE.err!=='old'?`<p class="meta" style="margin-top:12px">Verse of the Day: ${esc(VERSE.err)}</p>`:''}`)}
  ${tsec('news','<h2>News brief</h2>',newsBrief())}
@@ -1470,6 +1475,27 @@ function reportPane(bk){
  $('#r-pdf').onclick=()=>{document.body.classList.add('printing');setTimeout(()=>{window.print();setTimeout(()=>document.body.classList.remove('printing'),500)},50)}}
 
 /* ---------- SETTINGS ---------- */
+/* ---------- System health: the heartbeat (Timothy, 10 Dec 2026) ----------
+   The bridge's action=health says when each automation last ran, whether it worked, whether its timer still exists and
+   whether its results arrived (news, Chief of Staff priorities, sorted email). Red = late, failed or switched off.
+   If the bridge itself can't be reached, that is red too. Timothy checks this every Monday at 7:30 (calendar entry). */
+const HBAD=/fail|late|off/;
+function loadHealth(){return api({action:'health'}).then(h=>{HEALTH=h.health;HEALTHERR='';ls.set('hq-health',HEALTH)}).catch(e=>{HEALTHERR=/Unknown action/.test(e.message)?'old':e.message}).then(()=>{if(UI.view==='today')render();else if(UI.view==='settings'){const el=$('#hsec');if(el)el.outerHTML=healthSec()}})}
+function hAgo(v){if(!v)return'';if(/^\d{4}-\d\d-\d\d$/.test(v))return v===TODAY?'today':new Date(v+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});const m=Math.round((Date.now()-new Date(v))/6e4);return m<1?'just now':m<60?m+' min ago':m<2880?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago'}
+function healthCell(){
+ if(!live())return'';
+ const box=(cls,txt,sub)=>`<div><b>Automations</b><button class="hcell${cls==='bad'?' bad':''}" data-a="health"><i class="hd ${cls}"></i>${txt}</button>${sub?`<p class="meta" style="margin-top:4px">${sub}</p>`:''}</div>`;
+ if(HEALTHERR==='old')return box('new','Update the bridge to see this','');
+ if(HEALTHERR)return box('bad',"Couldn't reach the bridge",esc(HEALTHERR));
+ if(!HEALTH)return box('new','Checking…','');
+ const bad=HEALTH.jobs.filter(j=>HBAD.test(j.state));
+ return bad.length?box('bad',bad.length+(bad.length>1?' need':' needs')+' attention',bad.map(j=>esc(j.name)).join(', ')):box('ok','All '+HEALTH.jobs.filter(j=>j.state==='ok').length+' running',HEALTH.jobs.some(j=>j.state==='new')?'Some are waiting for their first run.':'')}
+function healthSec(){
+ const head='<div id="hsec"><h2 id="health">System health</h2><div class="group">';
+ if(!live())return head+'<p class="meta" style="margin:0;padding:16px">Connect your Google Sheet to see whether HQ\'s automations are running.</p></div></div>';
+ const line=j=>j.state==='ok'?['Ran '+hAgo(j.last),j.every,j.why].filter(Boolean).join(' · '):j.state==='new'?j.why:j.why+(j.every?' Should run '+j.every+(/\.$/.test(j.every)?'':'.'):'');
+ const rows=HEALTHERR&&HEALTHERR!=='old'?`<div class="hrow"><i class="hd bad"></i><span><b>Bridge script</b><span class="meta">Couldn't reach it: ${esc(HEALTHERR)}. Nothing else can run or be checked until this works.</span></span></div>`:HEALTHERR==='old'?'<p class="meta" style="margin:0;padding:16px">The bridge script on Google is older than this check. Paste the latest apps-script.gs and telegram-news.gs from GitHub, then give both deployments a New version.</p>':HEALTH?HEALTH.jobs.map(j=>`<div class="hrow"><i class="hd ${HBAD.test(j.state)?'bad':j.state}"></i><span><b>${esc(j.name)}</b><span class="meta">${esc(line(j))}</span></span></div>`).join(''):'<p class="meta" style="margin:0;padding:16px">Checking…</p>';
+ return head+rows+`</div><p class="meta" style="margin:8px 4px 0">${HEALTH&&HEALTH.checked?'Checked '+hAgo(HEALTH.checked)+'. ':''}Green = ran on time and did its job. Red = late, failed or switched off: tell Claude "fix my System health". You also get a Telegram message when something fails, and every Monday at 7:30 a.m. your calendar reminds you to look here.</p><div class="prow" style="margin:10px 4px 0"><button class="btn" data-a="hcheck">Check now</button></div></div>`}
 function settings(){
  view.innerHTML=`<h1>Settings</h1><p class="sub">These stay on this device only. Enter them once on each phone, tablet or computer.</p>
  <h2>Google Sheet</h2><div class="group" style="padding:16px">
@@ -1477,6 +1503,7 @@ function settings(){
   <div class="field"><label for="s-tok">Secret token</label><input type="text" id="s-tok" value="${esc(cfg.token||'')}" autocomplete="off"></div>
   <div class="prow"><button class="btn y" data-a="connect">${live()?'Save and test':'Connect'}</button>${live()?'<button class="btn" data-a="disconnect">Disconnect</button>':''}</div>
   <p class="meta" id="s-msg" style="margin-top:10px">${live()?'Connected.':'Not connected. The app shows sample data until you connect.'}</p></div>
+${healthSec()}
  <h2>Links</h2><div class="group" style="padding:16px">
   <div class="field"><label for="s-plan">YouVersion reading plan link</label><input type="text" id="s-plan" value="${esc(cfg.plan||'')}" placeholder="https://www.bible.com/reading-plans/…"></div>
   <div class="field"><label for="s-pl">Worship playlist link</label><input type="text" id="s-pl" value="${esc(cfg.playlist||'')}" placeholder="Leave empty for a random worship mix each time"></div>
@@ -1625,6 +1652,8 @@ document.addEventListener('click',async e=>{
  if(a==='disconnect'){cfg={plan:cfg.plan,playlist:cfg.playlist};ls.set('hq-cfg',cfg);D=sample();dirty.clear();dirtyNotes.clear();persist();syncState={s:'sample'};render();say('Disconnected. Showing sample data.')}
  if(a==='links'){cfg.plan=$('#s-plan').value.trim();cfg.playlist=$('#s-pl').value.trim();ls.set('hq-cfg',cfg);say('Links saved.')}
  if(a==='reload')load();
+ if(a==='health'){UI.view='settings';saveUI();render();setTimeout(()=>{const h=$('#health');h&&h.scrollIntoView({block:'start',behavior:'smooth'})},60);loadHealth();return}
+ if(a==='hcheck'){HEALTH=null;HEALTHERR='';const el=$('#hsec');if(el)el.outerHTML=healthSec();loadHealth().then(()=>say('System health checked.'));return}
  if(a==='contactsfill'){if(!live()){say('Connect your Google Sheet first.');return}say('Reading your Google Contacts…');
   try{const r=await fillFromContacts(true);people();say(r.n?`Filled details for ${r.n} ${r.n===1?'person':'people'}.`+(r.unsure.length?` Check by hand: ${r.unsure.slice(0,4).join(', ')}${r.unsure.length>4?'…':''}.`:''):'Everyone already has the details Google Contacts knows.')}
   catch(err){say(/Unknown action/.test(err.message)?'This needs the updated bridge script.':"Couldn't read contacts: "+err.message)}}

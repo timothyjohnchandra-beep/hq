@@ -7,7 +7,7 @@
 const SHEET_ID = 'PASTE_SHEET_ID_HERE';            // fallback only; Script property SHEET_ID wins
 const TOKEN = 'PASTE_YOUR_SECRET_TOKEN_HERE';      // fallback only; Script property HQ_TOKEN wins
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VERSION = '2026-12-10 12.45'; // shown in HQ › Settings, so you can tell which copy is deployed
+const SCRIPT_VERSION = '2026-12-10 19.10'; // shown in HQ › Settings, so you can tell which copy is deployed
 const ROOT_FOLDER = 'Claude';      // everything HQ creates lives inside this Drive folder
 const NOTES_FOLDER = 'HQ Notes';
 const BUFFER_MIN = 10;               // extra minutes added before every leave-by time
@@ -32,6 +32,7 @@ function doGet(e) {
     if (a === 'meetings') return { ok: true, log: exportFireflies() };
     if (a === 'sortsermons') return { ok: true, log: sortSermons() };
     if (a === 'sessions') return { ok: true, log: syncSessionNotes() };
+    if (a === 'health') return { ok: true, health: health_() };
     throw new Error('Unknown action: ' + a);
   });
 }
@@ -461,7 +462,8 @@ function newFiles_(mime, since) {
   return { hasNext: () => k < ids.length, next: () => DriveApp.getFileById(ids[k++]) };
 }
 /** Hourly (and from the app's "Check Drive" button): files new books and lists them in HQ. */
-function sortNewBooks() {
+function sortNewBooks() { return beat_('books', sortNewBooks_, arguments); }   // records the run for System health
+function sortNewBooks_() {
   const props = PropertiesService.getScriptProperties();
   const since = props.getProperty('booksSince') || new Date(Date.now() - 2 * 864e5).toISOString();
   const root = rootFolder_(), lib = sub_(root, 'Library'), papers = sub_(root, 'Papers');
@@ -528,7 +530,8 @@ function setupBookTrigger() {
 const SERMON_FOLDER_FOR = { 'sunday service': '01', 'youth': '02', 'encounter night': '03', 'prayer / mik': '03',
   'equipping': '04', 'bible study': '04', 'guest preaching': '05', 'retreat': '06', 'conference': '06',
   'special service': '07', 'theme & brief': '08', 'other preacher': '09' };
-function sortSermons(deadline) {
+function sortSermons() { return beat_('sermons', sortSermons_, arguments); }   // records the run for System health
+function sortSermons_(deadline) {
   const props = PropertiesService.getScriptProperties();
   const done = JSON.parse(props.getProperty('sermonsMoved') || '{}');
   const sermons = sub_(rootFolder_(), 'Sermons'), byCode = {};
@@ -659,7 +662,8 @@ function cleanSermon_(o) {
   return { title: s(o.title), date: /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s(o.date)) ? s(o.date) : '', place: s(o.place), context: ctx, series: s(o.series),
     refs: refs.join('; '), themes: s(o.themes), theology: s(o.theology), points: s(o.points), bigIdea: s(o.bigIdea), preacher: s(o.preacher) || 'me' };
 }
-function indexSermonsGemini() {
+function indexSermonsGemini() { return beat_('sermons', indexSermonsGemini_, arguments); }   // records the run for System health
+function indexSermonsGemini_() {
   const key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
   if (!key) throw new Error('No Gemini key yet. Run setGeminiKey first.');
   const started = Date.now(), T = () => Math.round((Date.now() - started) / 1000) + 's ';
@@ -792,7 +796,8 @@ function moveBookFile_(f, code, me) {   // only from Claude/Library/<category>; 
   if (!inLib) return 'outside the Library folders, left in place';
   f.moveTo(libFolder_(code)); return 'moved';
 }
-function summarizeBooksGemini() {
+function summarizeBooksGemini() { return beat_('booksum', summarizeBooksGemini_, arguments); }   // records the run for System health
+function summarizeBooksGemini_() {
   const props = PropertiesService.getScriptProperties(), key = props.getProperty('GEMINI_KEY');
   if (!key) throw new Error('No Gemini key yet. Run setGeminiKey first.');
   const started = Date.now(), deadline = started + 290000, T = () => Math.round((Date.now() - started) / 1000) + 's ';
@@ -940,7 +945,8 @@ function ffDoc_(t, folder) {
   return { id: doc.getId(), url: doc.getUrl(), day: day };
 }
 /** Every 3 days: copy new Fireflies meetings (summary + transcript) to Drive and the meetings tab, then (if allowed) free the minutes. */
-function exportFireflies() {
+function exportFireflies() { return beat_('meetings', exportFireflies_, arguments); }   // records the run for System health
+function exportFireflies_() {
   const props = PropertiesService.getScriptProperties(), done = JSON.parse(props.getProperty('ffDone') || '{}');
   const del = String(props.getProperty('FIREFLIES_DELETE') || '').toLowerCase() === 'yes';
   const root = sub_(rootFolder_(), 'Meetings'), log = [];
@@ -1204,7 +1210,7 @@ function countNotes() {
 /* ---------- Housekeeping (26 Nov 2026) ----------
    Removes Script properties that only one-time fixes used (fix1-… for every imported note, autoNotesStep, a forced
    GEMINI_MODEL) and the finished autoNotes timer. Keeps everything the bridge and the bot still need. Safe to run again. */
-const KEEP_PROPS = /^(SHEET_ID|tgAwake|tgDaily|HQ_TOKEN|GEMINI_KEY|TELEGRAM_TOKEN|TELEGRAM_CHAT|TELEGRAM_USER|FIREFLIES_KEY|FIREFLIES_DELETE|tgOffset|tgBriefSent|tgFollowSent|tgRecapSent|tgGroups|booksCopied|booksSince|ffDone|sermonsMoved|csDone|geminiModels|geminiGood|geminiBad|geminiNoThink|booksTried|booksMode|focusFull|(bak|day)_.+)$/;
+const KEEP_PROPS = /^(SHEET_ID|tgAwake|tgDaily|HQ_TOKEN|GEMINI_KEY|TELEGRAM_TOKEN|TELEGRAM_CHAT|TELEGRAM_USER|FIREFLIES_KEY|FIREFLIES_DELETE|tgOffset|tgBriefSent|tgFollowSent|tgRecapSent|tgGroups|booksCopied|booksSince|ffDone|sermonsMoved|csDone|geminiModels|geminiGood|geminiBad|geminiNoThink|booksTried|booksMode|focusFull|hbWatch|(bak|day|hb)_.+)$/;
 function cleanupProperties() {
   const p = PropertiesService.getScriptProperties(), all = p.getProperties(), gone = [];
   Object.keys(all).forEach(k => { if (!KEEP_PROPS.test(k)) { p.deleteProperty(k); gone.push(k); } });
@@ -1216,6 +1222,102 @@ function cleanupProperties() {
     (stopped.length ? ' Stopped timers: ' + stopped.join(', ') + '.' : '') + ' Kept: ' + Object.keys(p.getProperties()).length + '.';
   Logger.log(msg); return msg;
 }
+
+/* ---------- System health: the heartbeat (Timothy, 10 Dec 2026) ----------
+   Automations break quietly, so every timer job now records when it last ran and whether it worked
+   (Script property hb_<key>, written by beat_). health_() (GET action=health) compares that with how often each job
+   should run, checks its timer still exists, and checks the results really arrived: today's news, today's Chief of Staff
+   priorities and recently sorted email (the separate "HQ Email Sort" project, judged by its labels).
+   HQ shows a dot per job in Today › At a glance and Settings › System health.
+   A failed run sends one Telegram message (a job that runs often only after two failures in a row, so a passing
+   Telegram/Google hiccup stays quiet; at most one message per job per 12 h), and at 8 a.m. tgHourly sends one
+   message listing anything late or switched off. Timothy checks the list every Monday at 7:30 (calendar entry). */
+const JOBS = [   // max = minutes without a run before it counts as late
+  { key: 'telegram', name: 'Telegram bot', fn: ['pollTelegram'], every: 'every minute', max: 30 },
+  { key: 'tghourly', name: 'Telegram day notes and follow-ups', fn: ['tgHourly'], every: 'hourly', max: 180 },
+  { key: 'tgbrief', name: 'Morning brief to Telegram', fn: ['pushBrief'], every: 'every 15 minutes', max: 120 },
+  { key: 'news', name: 'News brief (Gemini)', fn: ['newsGemini'], every: 'daily, 5:20 a.m.', max: 26 * 60 },
+  { key: 'books', name: 'Library: file new books', fn: ['sortNewBooks'], every: 'hourly', max: 180 },
+  { key: 'booksum', name: 'Library: book summaries (Gemini)', fn: ['summarizeBooksGemini'], every: 'hourly, or weekly when no books wait', max: 8 * 1440 },
+  { key: 'sermons', name: 'Sermon map: index and sort (Gemini)', fn: ['indexSermonsGemini', 'sortSermons'], every: 'hourly', max: 180 },
+  { key: 'sessions', name: 'Claude session notes → Notes', fn: ['syncSessionNotes'], every: 'hourly', max: 180 },
+  { key: 'meetings', name: 'Fireflies meetings → Drive', fn: ['exportFireflies'], every: 'every 3 days, 4 a.m.', max: 4 * 1440 }
+];
+function beat_(key, fn, args) {
+  const p = PropertiesService.getScriptProperties(), k = 'hb_' + key, t0 = Date.now();
+  let prev = {};
+  try { prev = JSON.parse(p.getProperty(k) || '{}'); } catch (e) {}
+  try {
+    const out = fn.apply(null, args || []);
+    if (!(prev.ok && t0 - (prev.t || 0) < 5 * 60000))   // a job that runs every minute writes at most every 5 minutes
+      p.setProperty(k, JSON.stringify({ t: t0, ok: 1, s: Math.round((Date.now() - t0) / 1000), msg: beatNote_(out) }));
+    return out;
+  } catch (e) {
+    const msg = String(e.message || e).slice(0, 300), job = JOBS.find(j => j.key === key) || { name: key, max: 0 };
+    const rec = { t: t0, ok: 0, msg: msg, lastOk: prev.ok ? prev.t : prev.lastOk || 0, fails: (prev.ok === 0 ? prev.fails || 1 : 0) + 1, alerted: prev.alerted || 0 };
+    if ((rec.fails >= 2 || job.max >= 1440) && t0 - rec.alerted > 12 * 3600e3) {
+      try { tgSay_('⚠️ <b>HQ: ' + tgEsc_(job.name) + ' failed</b>\n' + tgEsc_(msg) + '\n\nIt will keep trying. Ask Claude to look at it if this repeats (HQ › Settings › System health).'); rec.alerted = t0; } catch (x) {}
+    }
+    p.setProperty(k, JSON.stringify(rec));
+    throw e;   // Google's own failure email still goes out too
+  }
+}
+function beatNote_(out) {
+  if (Array.isArray(out)) out = out.filter(x => typeof x === 'string' && x.trim()).pop() || '';
+  return typeof out === 'string' ? out.slice(0, 160) : '';
+}
+function ago_(ms) {
+  const m = Math.round(ms / 60000);
+  return m < 60 ? m + ' min' : m < 2880 ? Math.round(m / 60) + ' hours' : Math.round(m / 1440) + ' days';
+}
+function health_() {
+  const p = PropertiesService.getScriptProperties(), now = Date.now();
+  let handlers = [];
+  try { handlers = ScriptApp.getProjectTriggers().map(t => t.getHandlerFunction()); } catch (e) {}
+  const jobs = JOBS.map(j => {
+    let r = {};
+    try { r = JSON.parse(p.getProperty('hb_' + j.key) || '{}'); } catch (e) {}
+    const o = { key: j.key, name: j.name, every: j.every, last: r.t ? new Date(r.t).toISOString() : '', state: 'ok', why: r.ok ? r.msg || '' : '' };
+    if (handlers.length && !j.fn.some(f => handlers.indexOf(f) >= 0)) { o.state = 'off'; o.why = 'Its timer is missing, so it never runs.'; }
+    else if (!r.t) { o.state = 'new'; o.why = 'Waiting for its first run since the heartbeat was added.'; }
+    else if (!r.ok) { o.state = 'fail'; o.why = 'Last run failed' + (r.fails > 1 ? ' (' + r.fails + ' times in a row)' : '') + ': ' + r.msg + (r.lastOk ? ' Last worked ' + ago_(now - r.lastOk) + ' ago.' : ''); }
+    else if (now - r.t > j.max * 60000) { o.state = 'late'; o.why = 'Has not run for ' + ago_(now - r.t) + '.'; }
+    return o;
+  });
+  // Results, not just runs: a job can run every day and still produce nothing.
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), hour = Number(Utilities.formatDate(new Date(), TZ, 'H'));
+  let briefs = [];
+  try { briefs = readTab_('briefs').filter(r => !r.void); } catch (e) {}
+  const lastDate = sec => briefs.filter(r => sec.indexOf(r.section) >= 0).map(r => r.date).sort().pop() || '';
+  const news = lastDate(['headline', 'id', 'world']), cos = lastDate(['priority']);
+  const news_ = jobs.find(j => j.key === 'news');
+  if (news_ && news_.state === 'ok' && hour >= 6 && news !== today) { news_.state = 'late'; news_.why = 'It ran, but there is no news in today\'s brief' + (news ? ' (last news: ' + news + ').' : '.'); }
+  jobs.push({ key: 'cos', name: 'Morning brief + Chief of Staff (Claude)', every: 'daily, morning', last: cos,
+              state: cos === today || (hour < 9 && cos >= Utilities.formatDate(new Date(now - 864e5), TZ, 'yyyy-MM-dd')) ? 'ok' : cos ? 'late' : 'new',
+              why: cos === today ? '' : cos ? 'No priorities for today yet (last: ' + cos + '). The Claude scheduled task may have stopped.' : 'No priorities found yet.' });
+  try {
+    let newest = 0;
+    GmailApp.getUserLabels().filter(l => /^(Banks|Investments)\/|^Promotions$/.test(l.getName())).forEach(l => {
+      const t = l.getThreads(0, 1)[0];
+      if (t) newest = Math.max(newest, t.getLastMessageDate().getTime());
+    });
+    jobs.push({ key: 'mailsort', name: 'Email sorting (HQ Email Sort, 4 a.m.)', every: 'daily, about 4 a.m.', last: newest ? new Date(newest).toISOString() : '',
+                state: !newest ? 'new' : now - newest > 2 * 864e5 ? 'late' : 'ok',
+                why: !newest ? 'No Banks, Investments or Promotions labels found.' : now - newest > 2 * 864e5 ? 'No bank or promotion email sorted for ' + ago_(now - newest) + '. Its daily timer may have stopped (HQ Email Sort project › Triggers).' : '' });
+  } catch (e) { jobs.push({ key: 'mailsort', name: 'Email sorting (HQ Email Sort, 4 a.m.)', every: 'daily', last: '', state: 'fail', why: 'Could not check Gmail: ' + (e.message || e) }); }
+  return { checked: new Date().toISOString(), version: SCRIPT_VERSION, bad: jobs.filter(j => /fail|late|off/.test(j.state)).length, jobs: jobs };
+}
+/** 8 a.m. (from tgHourly): one Telegram message if anything is late, failed or switched off. Silent when all is well. */
+function healthWatch_() {
+  const h = health_(), bad = h.jobs.filter(j => /fail|late|off/.test(j.state));
+  if (!bad.length) return 'All running.';
+  const msg = '🔴 <b>HQ System health: ' + bad.length + ' need' + (bad.length > 1 ? '' : 's') + ' attention</b>\n' +
+    bad.map(j => '• <b>' + tgEsc_(j.name) + '</b>: ' + tgEsc_(j.why)).join('\n') + '\n\nTell Claude "fix my System health" in the Personal HQ App project.';
+  tgSay_(msg);
+  return msg;
+}
+/** Run by hand from the editor to see the list in the log. */
+function checkHealth() { const h = health_(); Logger.log(h.jobs.map(j => j.state.toUpperCase() + ' · ' + j.name + (j.why ? ' — ' + j.why : '')).join('\n')); return h; }
 
 /* ---------- Claude session notes → HQ Notes (Timothy, 27 Nov 2026) ----------
    At the end of each session Claude writes the minutes, to-dos and links into Drive "Claude/Claude Session Notes"
@@ -1230,7 +1332,8 @@ function setupSessionNotes() {
   ScriptApp.newTrigger('syncSessionNotes').timeBased().everyHours(1).create();
   return syncSessionNotes();
 }
-function syncSessionNotes() {
+function syncSessionNotes() { return beat_('sessions', syncSessionNotes_, arguments); }   // records the run for System health
+function syncSessionNotes_() {
   const root = rootFolder_(), it = root.getFoldersByName(SESSIONS_DRIVE);
   if (!it.hasNext()) { const m = 'No "' + SESSIONS_DRIVE + '" folder inside Claude yet – nothing to sync.'; Logger.log(m); return [m]; }
   const folder = it.next(), props = PropertiesService.getScriptProperties();
