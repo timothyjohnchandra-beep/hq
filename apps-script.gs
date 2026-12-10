@@ -7,7 +7,7 @@
 const SHEET_ID = 'PASTE_SHEET_ID_HERE';            // fallback only; Script property SHEET_ID wins
 const TOKEN = 'PASTE_YOUR_SECRET_TOKEN_HERE';      // fallback only; Script property HQ_TOKEN wins
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VERSION = '2026-12-06 15.00'; // shown in HQ › Settings, so you can tell which copy is deployed
+const SCRIPT_VERSION = '2026-12-10 12.45'; // shown in HQ › Settings, so you can tell which copy is deployed
 const ROOT_FOLDER = 'Claude';      // everything HQ creates lives inside this Drive folder
 const NOTES_FOLDER = 'HQ Notes';
 const BUFFER_MIN = 10;               // extra minutes added before every leave-by time
@@ -231,7 +231,7 @@ function brief_() {
    (≤20 s per run, remembered in Script property focusFull). Nothing is archived or marked read here. */
 const FOCUS = [
   { key: 'volume', name: 'Volume', label: 'Work/Volume Penjualan',
-    q: 'from:(adminpurchasing@peregrine.id OR accounting@peregrine.id) subject:(volume OR "umur piutang" OR "persentase penjualan" OR "penjualan flooring") has:attachment -subject:recall' },
+    q: 'from:peregrine.id subject:(volume OR "umur piutang" OR "persentase penjualan" OR "penjualan flooring") has:attachment -subject:recall' },
   { key: 'lapkeu', name: 'Laporan keuangan', label: 'Work/Laporan Keuangan', q: 'subject:"laporan keuangan" has:attachment' },
   { key: 'visa', name: 'Visa', label: 'Visa',
     q: '(from:fragomen.com OR from:homeaffairs.gov.au OR from:imigrasi.go.id OR subject:("visa application" OR "visa grant" OR "visa expiry" OR evisa OR "e-visa"))' },
@@ -393,7 +393,7 @@ const RULES = [
   ['14', /history|politic|econom|world order|nations|capital in|power\b|sniper|prophet/i],
   ['13', /jeffrey archer|baldacci|patterson|grisham|dashner|maze runner|novel|a romance of/i]
 ];
-const NOT_A_BOOK = /(^|[^a-z])(invoice|receipt|kwitansi|faktur|tagihan|statement|rekening|mutasi|slip gaji|payslip|payroll|gaji|contract|kontrak|agreement|perjanjian|surat|sk|ktp|npwp|kk|passport|paspor|visa|ticket|tiket|e-?ticket|boarding pass|itinerary|booking|polis|scan|scanned|cv|resume|form|formulir|proposal|laporan|notulen|mom|budget|anggaran|quotation|penawaran|po|purchase order|tax|pajak|spt|bpjs|sertifikat|certificate|akta|img|dsc|whatsapp)([^a-z]|$)/i;   // paperwork words, whole words only (so 'Formation' or 'Scandal' still count as books)
+const NOT_A_BOOK = /(^|[^a-z])(invoice|receipt|kwitansi|faktur|tagihan|statement|rekening|mutasi|slip gaji|payslip|payroll|gaji|contract|kontrak|agreement|perjanjian|surat|sk|ktp|npwp|kk|passport|paspor|visa|ticket|tiket|e-?ticket|boarding pass|itinerary|booking|polis|scan|scanned|cv|resume|form|formulir|proposal|laporan|notulen|mom|budget|anggaran|quotation|penawaran|po|purchase order|tax|pajak|spt|bpjs|sertifikat|certificate|akta|img|dsc|whatsapp|medical|medis|lab|laboratorium|hasil|rontgen|mcu|resep|prescription|diagnosis|rekam medis|asuransi|insurance|bank|e-?statement|billing|ijazah|transcript|rapor|stnk|bpkb|kartu|confidential|nda)([^a-z]|$)/i;   // paperwork words, whole words only (so 'Formation' or 'Scandal' still count as books); health, bank, insurance and ID words added in the security check (3 and 10 Dec 2026) so private papers are never filed as books or sent to Gemini
 function libFolder_(code) {
   const lib = sub_(rootFolder_(), 'Library');
   const name = LIB_FOLDERS.filter(n => n.indexOf(code + ' ') === 0)[0];
