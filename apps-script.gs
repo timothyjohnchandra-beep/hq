@@ -7,7 +7,7 @@
 const SHEET_ID = 'PASTE_SHEET_ID_HERE';            // fallback only; Script property SHEET_ID wins
 const TOKEN = 'PASTE_YOUR_SECRET_TOKEN_HERE';      // fallback only; Script property HQ_TOKEN wins
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VERSION = '2026-12-10 19.10'; // shown in HQ › Settings, so you can tell which copy is deployed
+const SCRIPT_VERSION = '2026-12-11 12.15'; // shown in HQ › Settings, so you can tell which copy is deployed
 const ROOT_FOLDER = 'Claude';      // everything HQ creates lives inside this Drive folder
 const NOTES_FOLDER = 'HQ Notes';
 const BUFFER_MIN = 10;               // extra minutes added before every leave-by time
@@ -975,7 +975,7 @@ function exportFireflies_() {
 }
 function setupMeetingsTrigger() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'exportFireflies').forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('exportFireflies').timeBased().everyDays(3).atHour(4).inTimezone(TZ).create();
+  ScriptApp.newTrigger('exportFireflies').timeBased().everyDays(14).atHour(4).inTimezone(TZ).create();
 }
 
 /** Run once from the editor to check everything is wired up. */
@@ -1241,7 +1241,7 @@ const JOBS = [   // max = minutes without a run before it counts as late
   { key: 'booksum', name: 'Library: book summaries (Gemini)', fn: ['summarizeBooksGemini'], every: 'hourly, or weekly when no books wait', max: 8 * 1440 },
   { key: 'sermons', name: 'Sermon map: index and sort (Gemini)', fn: ['indexSermonsGemini', 'sortSermons'], every: 'hourly', max: 180 },
   { key: 'sessions', name: 'Claude session notes → Notes', fn: ['syncSessionNotes'], every: 'hourly', max: 180 },
-  { key: 'meetings', name: 'Fireflies meetings → Drive', fn: ['exportFireflies'], every: 'every 3 days, 4 a.m.', max: 4 * 1440 }
+  { key: 'meetings', name: 'Fireflies meetings → Drive', fn: ['exportFireflies'], every: 'every 2 weeks, 4 a.m.', max: 15 * 1440 }
 ];
 function beat_(key, fn, args) {
   const p = PropertiesService.getScriptProperties(), k = 'hb_' + key, t0 = Date.now();
