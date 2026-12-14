@@ -7,7 +7,7 @@
 const SHEET_ID = 'PASTE_SHEET_ID_HERE';            // fallback only; Script property SHEET_ID wins
 const TOKEN = 'PASTE_YOUR_SECRET_TOKEN_HERE';      // fallback only; Script property HQ_TOKEN wins
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VERSION = '2026-12-11 12.15'; // shown in HQ › Settings, so you can tell which copy is deployed
+const SCRIPT_VERSION = '2026-12-14 08.30'; // shown in HQ › Settings, so you can tell which copy is deployed
 const ROOT_FOLDER = 'Claude';      // everything HQ creates lives inside this Drive folder
 const NOTES_FOLDER = 'HQ Notes';
 const BUFFER_MIN = 10;               // extra minutes added before every leave-by time
@@ -33,6 +33,7 @@ function doGet(e) {
     if (a === 'sortsermons') return { ok: true, log: sortSermons() };
     if (a === 'sessions') return { ok: true, log: syncSessionNotes() };
     if (a === 'health') return { ok: true, health: health_() };
+    if (a === 'unsub') return { ok: true, log: unsubReport() };
     throw new Error('Unknown action: ' + a);
   });
 }
@@ -262,6 +263,75 @@ function focusMail_() {
     return { key: f.key, name: f.name, label: f.label, unread: label.getUnreadCount(), items: items,
              link: 'https://mail.google.com/mail/u/0/#label/' + encodeURIComponent(f.label).replace(/%20/g, '+') };
   });
+}
+
+/* ---------- Weekly unsubscribe report (Timothy, 14 Dec 2026) ----------
+   Takes over from the Gemini app's "Weekly Gmail unsubscribe report", so the result lands in HQ instead of the Gemini app.
+   Every Monday ~7 a.m. (setupUnsubReport, run once) it reads the last 7 days of promotional mail (label Promotions, filed by
+   HQ Email Sort, plus Gmail's Promotions tab), groups it by sender and saves one briefs row per sender (section unsub):
+   title = sender name, tag = number of emails, summary = address · newest subject, link = the sender's own unsubscribe link
+   from its List-Unsubscribe header (https first, then http, else mailto; senders with none get no link), done = ticked on Today.
+   Skipped: bank, investment, priority-label, starred and transactional mail (receipts, orders, OTP, statements, tickets).
+   No Gemini needed. Nothing is ever unsubscribed, archived or deleted here: Timothy taps the link himself.
+   GET action=unsub runs it now (once per day; a second run the same day changes nothing). */
+const UNSUB_LABELS = /^(Banks|Investments|Work|Visa|YLG|Life\.Church)/;
+const UNSUB_SKIP = /receipt|invoice|tagihan|faktur|kuitansi|order (confirm|#|no)|pesanan (anda|kamu)|payment|pembayaran|otp|verif|password|kata sandi|security|keamanan|statement|e-statement|mutasi|transaksi|transaction|booking|reservation|e-?tiket|e-?ticket|itinerary|boarding|shipped|dikirim|delivered|pengiriman|refund/i;
+function setupUnsubReport() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'unsubReport').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('unsubReport').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(7).inTimezone(TZ).create();
+  const out = unsubReport();
+  Logger.log(out.join('\n'));
+  return out;
+}
+function unsubReport() { return beat_('unsub', unsubReport_, arguments); }   // records the run for System health
+function unsubReport_() {
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), t0 = Date.now(), log = [];
+  if (readTab_('briefs').some(r => r.section === 'unsub' && r.date === today && !r.void)) return ['Already in today\'s report. Nothing changed.'];
+  const me = Session.getEffectiveUser().getEmail().toLowerCase(), seen = {}, senders = {};
+  let threads = 0, skipped = 0;
+  ['label:Promotions newer_than:7d', 'category:promotions newer_than:7d'].forEach(q => {
+    for (let start = 0; start < 300 && Date.now() - t0 < 200000; start += 100) {
+      const page = GmailApp.search(q + ' -is:starred', start, 100);
+      page.forEach(t => {
+        const id = t.getId();
+        if (seen[id] || Date.now() - t0 > 200000) return;
+        seen[id] = 1; threads++;
+        if (t.getLabels().some(l => UNSUB_LABELS.test(l.getName())) || UNSUB_SKIP.test(t.getFirstMessageSubject() || '')) { skipped++; return; }
+        const m = t.getMessages().pop(), from = m.getFrom() || '';
+        const addr = ((/<([^>]+)>/.exec(from) || [])[1] || from).trim().toLowerCase();
+        if (!addr || addr === me) { skipped++; return; }
+        const name = from.replace(/<.*>/, '').replace(/"/g, '').trim() || addr;
+        const s = senders[addr] || (senders[addr] = { addr: addr, name: name, n: 0, date: 0, subject: '', msg: null });
+        s.n++;
+        if (m.getDate().getTime() > s.date) { s.date = m.getDate().getTime(); s.subject = t.getFirstMessageSubject() || ''; s.msg = m; s.name = name; }
+      });
+      if (page.length < 100) break;
+    }
+  });
+  const list = Object.keys(senders).map(k => senders[k]).sort((a, b) => b.n - a.n || b.date - a.date).slice(0, 40);
+  list.forEach(s => {
+    let link = '';
+    try { link = unsubLink_(s.msg.getHeader('List-Unsubscribe')); } catch (e) {}
+    s.link = link;
+  });
+  const rows = list.map((s, k) => ({ id: 'b-' + today + '-unsub' + (k + 1), date: today, section: 'unsub', n: k + 1, tag: String(s.n),
+    title: s.name.slice(0, 120), summary: (s.addr + ' · ' + s.subject).slice(0, 300), link: s.link, void: '' }));
+  if (rows.length) appendBriefs_(rows);
+  const emails = list.reduce((a, s) => a + s.n, 0), withLink = list.filter(s => s.link).length;
+  log.push(threads + ' promotional threads from the last 7 days; ' + skipped + ' skipped (bank, priority, transactional or your own).');
+  log.push(rows.length ? 'Saved ' + rows.length + ' senders (' + emails + ' emails), ' + withLink + ' with an unsubscribe link.' : 'No promotional senders this week.');
+  try {
+    if (rows.length) tgSay_('🧹 <b>Unsubscribe report</b>\n' + rows.length + ' senders sent you ' + emails + ' promotional emails this week. Top: ' +
+      list.slice(0, 5).map(s => tgEsc_(s.name) + ' (' + s.n + ')').join(', ') + '.\nOpen HQ › Today › Unsubscribe report to choose. Nothing is unsubscribed until you tap.');
+  } catch (e) { log.push('Telegram message not sent: ' + (e.message || e)); }
+  return log;
+}
+/** The sender's own unsubscribe link from a List-Unsubscribe header: the https one first, then http, else mailto. Anything else is dropped. */
+function unsubLink_(h) {
+  const parts = (String(h || '').match(/<([^>]+)>/g) || []).map(x => x.slice(1, -1).trim());
+  const ok = re => parts.find(u => re.test(u));
+  const u = ok(/^https:\/\/[^\s"'<>]+$/i) || ok(/^http:\/\/[^\s"'<>]+$/i) || ok(/^mailto:[^\s"'<>]+$/i) || '';
+  return u.length > 1500 ? '' : u;
 }
 
 /* A picture from Drive for a note, sent through the bridge so it shows on iPhone too
@@ -1241,7 +1311,8 @@ const JOBS = [   // max = minutes without a run before it counts as late
   { key: 'booksum', name: 'Library: book summaries (Gemini)', fn: ['summarizeBooksGemini'], every: 'hourly, or weekly when no books wait', max: 8 * 1440 },
   { key: 'sermons', name: 'Sermon map: index and sort (Gemini)', fn: ['indexSermonsGemini', 'sortSermons'], every: 'hourly', max: 180 },
   { key: 'sessions', name: 'Claude session notes → Notes', fn: ['syncSessionNotes'], every: 'hourly', max: 180 },
-  { key: 'meetings', name: 'Fireflies meetings → Drive', fn: ['exportFireflies'], every: 'every 2 weeks, 4 a.m.', max: 15 * 1440 }
+  { key: 'meetings', name: 'Fireflies meetings → Drive', fn: ['exportFireflies'], every: 'every 2 weeks, 4 a.m.', max: 15 * 1440 },
+  { key: 'unsub', name: 'Weekly unsubscribe report', fn: ['unsubReport'], every: 'weekly, Monday 7 a.m.', max: 8 * 1440 }
 ];
 function beat_(key, fn, args) {
   const p = PropertiesService.getScriptProperties(), k = 'hb_' + key, t0 = Date.now();
