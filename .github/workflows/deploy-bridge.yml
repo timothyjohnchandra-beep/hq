@@ -1,0 +1,129 @@
+# Deploys the bridge (apps-script.gs + telegram-news.gs) to Google Apps Script.
+# Runs by itself when either file changes on main, or by hand: Actions › Deploy bridge › Run workflow.
+# "check" only compares the live code with GitHub and lists the deployments; "deploy" makes it live.
+#
+# Needs two repository secrets (Settings › Secrets and variables › Actions):
+#   CLASPRC_JSON  the whole ~/.clasprc.json from `npx @google/clasp@2.4.2 login` on Timothy's Mac
+#   SCRIPT_ID     the bridge project's Script ID (Apps Script › Project Settings)
+# Deployment IDs and the Script ID stay out of this public repo on purpose.
+
+name: Deploy bridge
+
+on:
+  push:
+    branches: [main]
+    paths: [apps-script.gs, telegram-news.gs]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check = compare only, deploy = make it live"
+        type: choice
+        options: [check, deploy]
+        default: check
+
+concurrency:
+  group: deploy-bridge
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MODE: ${{ github.event_name == 'push' && 'deploy' || inputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install clasp
+        run: npm install -g @google/clasp@2.4.2
+
+      - name: Sign in (from the CLASPRC_JSON secret)
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ] || [ -z "$SCRIPT_ID" ]; then
+            echo "::error::Secrets CLASPRC_JSON and SCRIPT_ID must both be set (repo Settings › Secrets and variables › Actions)."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          mkdir -p work/src
+          printf '{"scriptId":"%s","rootDir":"src","fileExtension":"gs"}' "$SCRIPT_ID" > work/.clasp.json
+
+      - name: Pull the live project (keeps its manifest and any other files)
+        working-directory: work
+        run: clasp pull
+
+      - name: Put GitHub's code into the matching live files
+        working-directory: work
+        run: |
+          node - <<'EOF'
+          const fs = require('fs'), path = require('path'), crypto = require('crypto');
+          const sha = s => crypto.createHash('sha256').update(s).digest('hex').slice(0, 12);
+          const files = fs.readdirSync('src').filter(f => f.endsWith('.gs'));
+          const map = [
+            { repo: '../apps-script.gs',   marker: 'const SCRIPT_VERSION =' },
+            { repo: '../telegram-news.gs', marker: 'function pollTelegram_()' },
+          ];
+          let changed = 0;
+          for (const m of map) {
+            const hits = files.filter(f => fs.readFileSync(path.join('src', f), 'utf8').includes(m.marker));
+            if (hits.length !== 1) {
+              console.error(`::error::Expected exactly one live file containing "${m.marker}", found ${hits.length} (${hits.join(', ') || 'none'}). Nothing was changed.`);
+              process.exit(1);
+            }
+            const live = fs.readFileSync(path.join('src', hits[0]), 'utf8');
+            const repo = fs.readFileSync(m.repo, 'utf8');
+            const same = live.replace(/\r\n/g, '\n').trimEnd() === repo.replace(/\r\n/g, '\n').trimEnd();
+            console.log(`${m.repo.slice(3)} -> live ${hits[0]}: ${same ? 'already the same' : 'differs'} (live ${sha(live)}, GitHub ${sha(repo)})`);
+            if (!same) { fs.writeFileSync(path.join('src', hits[0]), repo); changed++; }
+          }
+          const ver = (fs.readFileSync('../apps-script.gs', 'utf8').match(/SCRIPT_VERSION = '([^']+)'/) || [])[1] || '?';
+          fs.writeFileSync(process.env.GITHUB_ENV, `SCRIPT_VERSION=${ver}\nCHANGED=${changed}\n`, { flag: 'a' });
+          console.log(`Other live files kept as they are: ${files.length - 2}`);
+          EOF
+
+      - name: "Live deployments (IDs hidden, because this repo's logs are public)"
+        working-directory: work
+        run: |
+          set -euo pipefail
+          clasp deployments > ../deps.txt 2>&1 || { echo "::error::Could not list deployments (is the Apps Script API on?)."; exit 1; }
+          for ID in $(grep -oE 'AKfy[A-Za-z0-9_-]+' ../deps.txt || true); do echo "::add-mask::$ID"; done
+          echo "Versioned deployments: $(grep -cE '^- [A-Za-z0-9_-]+ @[0-9]+' ../deps.txt || true)"
+          sed -nE 's/^- [A-Za-z0-9_-]+ (@[0-9]+.*)/  \1/p' ../deps.txt
+
+      - name: Push, new version, update every deployment
+        if: env.MODE == 'deploy'
+        working-directory: work
+        run: |
+          set -euo pipefail
+          DESC="$(TZ=Asia/Jakarta date '+%Y-%m-%d %H.%M') GitHub ${GITHUB_SHA::7} (bridge ${SCRIPT_VERSION})"
+          clasp push -f
+          OUT="$(clasp version "$DESC")"; echo "$OUT"
+          VER="$(printf '%s' "$OUT" | grep -oE '[0-9]+' | tail -1)"
+          [ -n "$VER" ] || { echo "::error::Could not read the new version number."; exit 1; }
+          IDS="$(sed -nE 's/^- ([A-Za-z0-9_-]+) @[0-9]+.*/\1/p' ../deps.txt)"
+          [ -n "$IDS" ] || { echo "::error::No versioned deployments found; nothing to update."; exit 1; }
+          N=0
+          for ID in $IDS; do clasp deploy -i "$ID" -V "$VER" -d "$DESC" > /dev/null; N=$((N+1)); done
+          echo "Deployed version $VER to $N deployment(s): $DESC"
+          echo "### Bridge live: version $VER on $N deployment(s)" >> "$GITHUB_STEP_SUMMARY"
+          echo "$DESC. HQ › Settings should show bridge ${SCRIPT_VERSION}." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check-only summary
+        if: env.MODE != 'deploy'
+        run: |
+          echo "### Check only: nothing deployed" >> "$GITHUB_STEP_SUMMARY"
+          echo "Files that differ from GitHub: ${CHANGED}. GitHub's bridge version: ${SCRIPT_VERSION}." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the sign-in file
+        if: always()
+        run: rm -f ~/.clasprc.json deps.txt
