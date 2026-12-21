@@ -5,7 +5,7 @@ Personal daily app for Timothy (Executive Pastor, GPKdI BCC; director of PT Citr
 ## How we work
 1. Simplest setup that works. Do the building yourself; give Timothy numbered, phone-friendly steps only when he must act.
 2. Mockup first for anything big (new tab, redesign); wait for his pick. "Build it" = build with sensible defaults, ask afterwards.
-3. Never replace the design. Improve on top of it (Apple Notes feel: white sheets, grouped lists, notes yellow #ffd60a, Inter).
+3. Never replace the design. Improve on top of it (Apple Notes paper look, Timothy's pick "C" on 21 Dec 2026, from the Apple Notes DESIGN.md in meliwat/awesome-ios-design-md: cream page #fffbed (dark #1a1a1a), lists sit on the page with warm hairlines #e2dcc4 instead of white boxes, heavy 34px/800 titles, section names as small grey capitals, 17px body, no decorative shadows, notes yellow #ffd60a for cards and the round Claude button, dark gold #9a5a00 for links/actions (the file's orange fails contrast on cream), Inter. The block "APPLE NOTES PAPER" at the end of index.html's first <style> holds the overrides; `.ed`/`.oodv` headings are excluded from the small-capitals rule. Apple.com marketing rules (blue Action Blue, full-bleed dark tiles) were considered and not chosen).
 4. Nothing fails silently: every sync, calendar or save failure shows a plain message saying why.
 5. Never lose history: rows are marked `void`, not deleted. The script keeps `_bak_<tab>` (10 min) and `_day_<tab>` (daily) copies.
 6. Check GitHub, Drive, Sheets and connectors yourself before asking Timothy to do something.

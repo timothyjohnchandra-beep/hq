@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffd60a">
+<meta name="theme-color" content="#fffbed" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1a1a" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -16,15 +17,15 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
 <style>
 /* VOICE everyday, calm, personal: a daily notebook that runs a busy week
-   IDEA Apple Notes: paper-white sheets, grouped lists, one warm yellow
+   IDEA Apple Notes paper (Timothy's pick C, 21 Dec 2026): cream sheet, lists without boxes, one warm yellow
    PICTURE the Today list itself, times hanging large on the left
    COLOUR paper white, graphite ink, notes yellow accent, soft world tints
    TYPE Inter (system feel) + Source Serif 4 for reading
    LAYOUT phone: one column + bottom tabs; wide: sidebar, list, detail pane */
 :root{color-scheme:light dark;
---bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#1c1c1e,#f2f2f7);
---mut:light-dark(#86868b,#98989d);--line:light-dark(#e3e3e8,#2c2c2e);--fill:light-dark(#ececf0,#2c2c2e);
---acc:light-dark(#d69e00,#ffd60a);--accfill:#ffd60a;--accsoft:light-dark(#fff6d1,#3a3210);
+--bg:light-dark(#fffbed,#1a1a1a);--card:light-dark(#fffbed,#1a1a1a);--ink:light-dark(#1c1c1e,#f2f2f2);
+--mut:light-dark(#6e6e73,#98989d);--line:light-dark(#e2dcc4,#333);--fill:light-dark(#f2edd6,#2c2c2c);
+--acc:light-dark(#9a5a00,#ffd60a);--accfill:#ffd60a;--accsoft:light-dark(#fff3c4,#3a3210);
 --church:light-dark(#5b5bd6,#9d9df5);--company:light-dark(#0a84a0,#5ac8e0);--personal:light-dark(#d1547a,#ff8fb0);
 --red:light-dark(#d70015,#ff6961);--green:light-dark(#248a3d,#30d158);
 --hl-y:light-dark(#ffe98a,#6b5a00);--hl-g:light-dark(#c9f2c2,#1f4d24);--hl-b:light-dark(#cfe4ff,#173a63);--hl-p:light-dark(#ffd3e2,#5c1f33)}
@@ -389,6 +390,23 @@ html.editing,html.editing body{background:var(--card)}
 .sk .skt .tool{color:var(--ink);font-size:14px;background:var(--card);box-shadow:0 0 0 1px var(--line)}.sk .skt .tool.on{background:var(--ink);color:var(--bg)}
 .sk .skt .dot{width:28px;height:28px;padding:0;border-radius:50%;box-shadow:0 0 0 1px var(--line)}.sk .skt .dot.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}
 .sk .skt input[type=range]{width:90px}.sk .skt label{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:4px}
+
+/* APPLE NOTES PAPER (option C, Timothy 21 Dec 2026): from the Apple Notes DESIGN.md.
+   Cream page, no boxes (lists sit on the page with warm hairlines), heavy large title,
+   small grey capital section names, 17px body, no decorative shadows, yellow Claude button. */
+body{font-size:17px;line-height:1.47}
+h1{font-size:34px;font-weight:800;letter-spacing:-.4px;line-height:1.1}
+h2:not(.ed h2):not(.oodv h2){font-size:13px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--mut)}
+h2:not(.ed h2):not(.oodv h2) :is(.act,button,a,select,input,.n){text-transform:none;letter-spacing:normal}
+.group{border-radius:0;border-top:.5px solid var(--line);border-bottom:.5px solid var(--line)}
+.row{border-bottom-width:.5px}
+.circ,.cgroup{box-shadow:0 0 0 .5px var(--line)}
+.verse{border-radius:12px;background:var(--fill)}
+.btn:active,.lk:active,.circ:active,.cfab:active{transform:scale(.97)}
+.cfab{background:var(--accfill);color:#1c1c1e;box-shadow:0 4px 12px rgba(214,158,0,.35)}.cfab svg{stroke:#1c1c1e}
+.sclaude{background:var(--accfill);color:#1c1c1e}.sclaude svg{stroke:#1c1c1e}
+@media(max-width:700px){.side{background:color-mix(in srgb,var(--bg) 85%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top-width:.5px}}
+@media(prefers-reduced-motion:reduce){.btn:active,.lk:active,.circ:active,.cfab:active{transform:none}}
 </style>
 </head>
 <body>
