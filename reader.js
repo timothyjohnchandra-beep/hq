@@ -232,6 +232,9 @@ function cleanDoc(doc) {
       const k = a.name.toLowerCase(), v = String(a.value || '').replace(/[\u0000-\u001f]/g, '');
       if (k.startsWith('on') || k === 'srcdoc' || k === 'formaction' || k === 'action') n.removeAttribute(a.name);
       else if (/(^|:)(href|src|data|xlink:href|poster|background)$/.test(k) && BAD_URL.test(v)) n.setAttribute(a.name, '#');
+      /* 24 Dec 2026: SVG animation (<set>/<animate> to/from/by/values) can put a javascript: link into an <a> after
+         cleaning, so a tap would run the book's code inside HQ (the CVE-2026-34529 pattern). Those values are dropped. */
+      else if (/^(to|from|by|values)$/.test(k) && /(javascript|vbscript|data)\s*:/i.test(v)) n.removeAttribute(a.name);
     });
   });
 }
@@ -242,7 +245,8 @@ function cleanBook(b) {
     section.output = String(section.output || output || '')   // build on epub.js's own pass, which already pointed pictures and styles at the book file
       .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '').replace(/<script\b[^>]*\/>/gi, '')
       .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-      .replace(/(href|src|xlink:href)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2');
+      .replace(/(href|src|xlink:href)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2')
+      .replace(/\s(to|from|by|values)\s*=\s*(["'])[^"']*?(javascript|vbscript|data)\s*:[^"']*\2/gi, '');
   });
 }
 /* Backup page turning that never depends on the book frame: thin tap/swipe strips on the left and right edges.
