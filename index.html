@@ -420,7 +420,13 @@ h2:not(.ed h2):not(.oodv h2) :is(.act,button,a,select,input,.n){text-transform:n
 .inv-bar{position:relative;height:6px;border-radius:99px;background:var(--fill);margin:8px 0 6px}.inv-bar i{position:absolute;top:-4px;width:3px;height:14px;border-radius:2px;background:var(--ink);transform:translateX(-50%)}
 .inv-f{display:grid;grid-template-columns:4.2em minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:0;padding:6px 2px;font-size:15px;font-variant-numeric:tabular-nums}
 .inv-f .l,.inv-f .r{height:14px;display:flex}.inv-f .l{justify-content:flex-end;border-right:1px solid var(--line)}.inv-f .l i{background:var(--inv-neg);border-radius:3px 0 0 3px}.inv-f .r i{background:var(--inv-pos);border-radius:0 3px 3px 0}.inv-f i{display:block;height:100%}.inv-f .v{min-width:4.2em;text-align:right}.inv-f b small{color:var(--acc);font-weight:600;font-size:11px;display:block;line-height:1}
-:root{--inv-pos:#2e8b57;--inv-neg:#c4473a}
+:root{--inv-pos:light-dark(#2e8b57,#3fa86c);--inv-neg:light-dark(#c4473a,#e0675a);--inv-line:light-dark(#2a78d6,#3987e5)}
+.inv-ch{max-width:680px}.inv-ch svg{display:block;width:100%;height:auto;touch-action:pan-y;overflow:visible}.inv-ch text{font-size:10.5px;fill:var(--mut);font-variant-numeric:tabular-nums}.inv-ch .gr{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}.inv-ch .vl{fill:none;stroke:var(--inv-line);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}.inv-ch .cl{fill:none;stroke:var(--mut);stroke-width:1.5;stroke-dasharray:4 4;vector-effect:non-scaling-stroke}.inv-ch .xh{stroke:var(--ink);stroke-width:1;opacity:0;vector-effect:non-scaling-stroke}.inv-ch .dt{fill:var(--inv-line);stroke:var(--bg);stroke-width:2;opacity:0}.inv-ch .bp{fill:var(--inv-pos)}.inv-ch .bn{fill:var(--inv-neg)}.inv-ch .dim{opacity:.35}
+.inv-read{min-height:3em;font-size:14px;color:var(--mut);margin:12px 0 2px;font-variant-numeric:tabular-nums;line-height:1.5}.inv-read b{color:var(--ink)}
+.inv-leg{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;color:var(--mut);margin:6px 0 0}.inv-leg i{display:inline-block;width:18px;height:0;border-top:2px solid var(--inv-line);vertical-align:middle;margin-right:6px}.inv-leg i.c{border-top:2px dashed var(--mut)}
+.inv-cap{font-size:14px;font-weight:600;margin:18px 0 0}
+.inv-t th{text-align:right;font-size:13px;color:var(--mut);font-weight:600;padding:6px 2px;border-bottom:.5px solid var(--line)}.inv-t th:first-child{text-align:left}.inv-t.m td:not(:first-child){text-align:right}
+.inv-more summary{color:var(--acc);font-weight:600;font-size:15px;cursor:pointer;padding:10px 0}
 .inv-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:11px 2px;border-bottom:.5px solid var(--line);cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left;font:inherit;color:inherit}.inv-r:last-child{border-bottom:0}
 .inv-r .rr{text-align:right;font-variant-numeric:tabular-nums}.inv-r .nm{color:var(--mut);font-size:14px}
 .inv-band{position:relative;height:34px;margin:22px 0 30px;border-radius:6px;background:var(--fill)}.inv-band i{position:absolute;top:-5px;bottom:-5px;width:3px;background:var(--ink);border-radius:2px;transform:translateX(-50%)}.inv-band u{position:absolute;top:0;bottom:0;width:0;border-left:1.5px dashed var(--mut)}.inv-band span{position:absolute;font-size:12px;color:var(--mut);white-space:nowrap}.inv-band .n{top:-23px;color:var(--ink);font-weight:700;transform:translateX(-50%)}.inv-band .a{top:38px;left:0}.inv-band .z{top:38px;right:0}
@@ -468,7 +474,7 @@ const CHECK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const ls={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
 /* ---------- state ---------- */
-const VERSION='49 · 1 Jan 2027';
+const VERSION='50 · 1 Jan 2027';
 const TABS=['tasks','people','notes_index','places','habits','books','highlights','cashbooks','cash_entries','briefs','reading_log','sermons','notebooks'];
 let cfg=ls.get('hq-cfg',{});
 const live=()=>!!(cfg.url&&cfg.token);
@@ -1429,9 +1435,9 @@ function filtered(bid){const f=UI.cf||{};const[a,b]=periodRange(f.p||'all');cons
 function cashSample(){return{cashbooks:[{id:'cb1',name:'Household',world:'personal',currency:'IDR',order:'1',created:TODAY,void:''},{id:'cb2',name:'Church petty cash',world:'church',currency:'IDR',order:'2',created:TODAY,void:''}],
  cash_entries:[{id:'x1',bookId:'cb1',type:'in',amount:'15000000',date:iso(-20),time:'09:00',remark:'Monthly allowance',category:'Income',mode:'Bank transfer',party:'',created:iso(-20)},{id:'x2',bookId:'cb1',type:'out',amount:'1250000',date:iso(-3),time:'19:10',remark:'Groceries',category:'Food',mode:'Debit card',party:'',created:iso(-3)},{id:'x3',bookId:'cb1',type:'out',amount:'350000',date:TODAY,time:'08:15',remark:'Fuel',category:'Transport',mode:'QRIS',party:'',created:TODAY},{id:'x4',bookId:'cb2',type:'in',amount:'2000000',date:iso(-6),time:'10:00',remark:'Top up from treasurer',category:'Top up',mode:'Cash',party:'',created:iso(-6)},{id:'x5',bookId:'cb2',type:'out',amount:'480000',date:iso(-1),time:'13:00',remark:'Snacks for Build',category:'Events',mode:'Cash',party:'',created:iso(-1)}]}}
 /* ---------- INVESTMENTS (Money › Investments) ----------
- Read-only view of four Sheet tabs: inv_hold (what he owns), inv_signals (prices, averages, bands), inv_daily (the weekday digest), inv_values (total per day).
+ Read-only view of five Sheet tabs: inv_hold (what each owner has), inv_signals (prices, averages, bands), inv_daily (the weekday digest), inv_values (one row per owner per trading day), inv_gains (sales and dividends).
  They are NOT in TABS, so the app can never overwrite them; each is read with action=read. */
-const INVT={hold:'inv_hold',signals:'inv_signals',daily:'inv_daily',values:'inv_values'};
+const INVT={hold:'inv_hold',signals:'inv_signals',daily:'inv_daily',values:'inv_values',gains:'inv_gains'};
 let INV=ls.get('hq-inv',null),INVERR='',INVBUSY=0;
 async function loadInv(){if(!live()||INVBUSY)return;INVBUSY=1;
  try{const k=Object.keys(INVT),r=await Promise.all(k.map(x=>api({action:'read',name:INVT[x]})));const n={at:new Date().toISOString()};k.forEach((x,i)=>n[x]=r[i].rows||[]);INV=n;INVERR='';ls.set('hq-inv',INV)}
@@ -1439,7 +1445,7 @@ async function loadInv(){if(!live()||INVBUSY)return;INVBUSY=1;
  INVBUSY=0;if(UI.view==='money'&&!UI.book&&UI.mt!=='books')money()}
 const inum=x=>{const n=parseFloat(String(x??'').replace(/,/g,''));return isFinite(n)?n:null};
 const ipx=(n,c)=>n==null?'–':c==='USD'?'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):n>=1e5||n%1===0?Math.round(n).toLocaleString('id-ID'):n.toLocaleString('id-ID',{maximumFractionDigits:n<10?4:0});
-const ipc=n=>n==null?'–':(n<0?'−':'+')+Math.abs(n).toLocaleString('id-ID',{maximumFractionDigits:Math.abs(n)>=10?0:1})+'%';
+const ipc=n=>n==null?'–':(n<0?'−':'+')+Math.abs(n).toLocaleString('id-ID',{maximumFractionDigits:Math.abs(n)>=10?0:Math.abs(n)<1?2:1})+'%';
 /* Digest text is written 1,234.5; show it the way the rest of Money does (1.234,5). */
 const itx=t=>esc(t).replace(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+/g,m=>m.replace(/[.,]/g,c=>c===','?'.':','));
 const icl=n=>n<0?'neg':'pos';
@@ -1453,31 +1459,85 @@ const ISIG={high:['Near the top of its range','Price is at or above the upper Bo
 function isig(s){const p=inum(s.price),u=inum(s.bbup),l=inum(s.bblow),r=inum(s.rsi),a=inum(s.ma50),b=inum(s.ma200);if(p==null||u==null||l==null||a==null||b==null)return'';
  const w=u>l?(p-l)/(u-l):.5;if(w>=.95||r>=70)return'high';if(w<=.1||r<=30)return p>b?'low':'fall';if(p>a&&p>b)return'up';if(p<a&&p<b)return'down';return'mid'}
 function invCalc(){
- const S={};(INV.signals||[]).forEach(s=>S[s.symbol]=s);const fx=inum(S.USDIDR&&S.USDIDR.price),P={},acc={},kind={},miss=[];let tot=0,cost=0,day=0;
- (INV.hold||[]).filter(h=>!yes(h.void)).forEach(h=>{const q=inum(h.qty),a=inum(h.avg),s=S[h.symbol],p=(s&&inum(s.price))??inum(h.price),k=h.ccy==='USD'?fx:1;
+ const S={};(INV.signals||[]).forEach(s=>S[s.symbol]=s);const fx=inum(S.USDIDR&&S.USDIDR.price),P={},acc={},kind={},miss=[];let tot=0,cost=0,day=0,cash=0;
+ (INV.hold||[]).filter(h=>!yes(h.void)&&iown(h)).forEach(h=>{const q=inum(h.qty),a=inum(h.avg),s=S[h.symbol],p=(s&&inum(s.price))??inum(h.price),k=h.ccy==='USD'?fx:1;
   if(q==null||p==null||a==null||!k){miss.push(h);return}
-  const v=q*p*k,c=q*a*k,d=s&&inum(s.prev)!=null?q*(p-inum(s.prev))*k:0;tot+=v;cost+=c;day+=d;
+  const v=q*p*k,c=q*a*k,d=s&&inum(s.prev)!=null?q*(p-inum(s.prev))*k:0;tot+=v;cost+=c;day+=d;if(h.kind==='cash')cash+=v;
   const x=P[h.symbol]=P[h.symbol]||{symbol:h.symbol,name:h.name,kind:h.kind,ccy:h.ccy,v:0,c:0,d:0,q:0,s,parts:[]};x.v+=v;x.c+=c;x.d+=d;x.q+=q;x.parts.push(h);
   const y=acc[h.account]=acc[h.account]||{v:0,c:0,asof:''};y.v+=v;y.c+=c;if((h.asof||'')&&(!y.asof||h.asof>y.asof))y.asof=h.asof;kind[h.kind]=(kind[h.kind]||0)+v});
- return{S,P,acc,kind,miss,tot,cost,day,fx}}
+ return{S,P,acc,kind,miss,tot,cost,day,fx,cash}}
 const idaily=sec=>{const r=(INV.daily||[]).filter(x=>!yes(x.void)&&x.date);const d=r.map(x=>x.date).sort().pop();return r.filter(x=>x.date===d&&x.section===sec).sort((a,b)=>(+a.n||0)-(+b.n||0))};
 /* Broker calls stay useful for weeks: newest call per symbol, up to 60 days old. */
 const icalls=sym=>(INV.daily||[]).filter(x=>!yes(x.void)&&x.section==='call'&&x.symbol===sym&&x.date>=iso(-60)).sort((a,b)=>b.date.localeCompare(a.date)).filter((x,i,l)=>l.findIndex(y=>y.title===x.title)===i).slice(0,4);
 const ilink=(u,t)=>u?`<a href="${safeUrl(u)}" target="_blank" rel="noopener">${/mail\.google/.test(u)?'Open the email':t||'Read the source'}</a>`:'';
 const iitem=r=>`<details class="inv-item"><summary><b>${itx(r.title)}</b>${r.tag?`<span class="pill">${esc(r.symbol&&!/ /.test(r.symbol)?r.symbol+' · '+r.tag:r.tag)}</span>`:''}</summary><p>${itx(r.summary)}</p>${ilink(r.link)}</details>`;
 const mtabs=()=>`<div class="seg" role="group" aria-label="Money section"><button data-a="mt" data-v="inv" aria-pressed="${UI.mt!=='books'}">Investments</button><button data-a="mt" data-v="books" aria-pressed="${UI.mt==='books'}">Cash books</button></div>`;
+/* ---------- progress charts and gains ----------
+ inv_values holds stocks, bonds and crypto only (no cash), so moving money in or out never looks like profit.
+ Profit of a day = change in value, minus new money put in, plus what was realized and the dividends paid that day. */
+const iown=x=>!UI.invo||(x.owner||'Timothy')===UI.invo;
+const iowners=()=>[...new Set((INV.hold||[]).filter(h=>!yes(h.void)).map(h=>h.owner||'Timothy'))];
+function ivals(){
+ const by={};(INV.values||[]).filter(r=>!yes(r.void)&&r.date&&iown(r)).forEach(r=>{const o=r.owner||'Timothy';(by[o]=by[o]||{})[r.date]=r});
+ const ds=[...new Set(Object.values(by).flatMap(Object.keys))].sort(),last={},out=[];
+ ds.forEach(d=>{const t={d,v:0,c:0,p:0,i:null};Object.keys(by).forEach(o=>{const r=by[o][d],q=last[o];
+   if(r){const n={v:inum(r.value)||0,c:inum(r.cost)||0};if(inum(r.ihsg))t.i=inum(r.ihsg);if(q)t.p+=(n.v-n.c)-(q.v-q.c)+(inum(r.realized)||0)+(inum(r.dividends)||0);last[o]=n}
+   if(last[o]){t.v+=last[o].v;t.c+=last[o].c}});
+  const z=out[out.length-1];t.r=z&&z.v?t.p/z.v:0;out.push(t)});return out}
+const IPER={day:['Daily',30,'last 30 trading days'],week:['Weekly',26,'last 26 weeks'],month:['Monthly',12,'last 12 months'],year:['Yearly',20,'by year']};
+function iperiods(A,m){const key=d=>{if(m==='day')return d;if(m==='month')return d.slice(0,7);if(m==='year')return d.slice(0,4);const t=new Date(d+'T00:00');t.setDate(t.getDate()-((t.getDay()+6)%7));return ymd(t)};
+ const g=[];A.forEach((x,i)=>{if(!i)return;const k=key(x.d);let b=g[g.length-1];if(!b||b.k!==k)g.push(b={k,p:0,f:1,from:i,i0:A[i-1].i});b.p+=x.p;b.f*=1+x.r;b.to=i;b.v=x.v;b.i1=x.i||b.i1});
+ g.forEach(b=>{b.r=(b.f-1)*100;b.ir=b.i0&&b.i1?(b.i1/b.i0-1)*100:null});return g}
+const iplab=(b,m)=>m==='year'?b.k:m==='month'?new Date(b.k+'-01T00:00').toLocaleDateString('en-GB',{month:'short',year:'numeric'}):m==='week'?'Week of '+nice(b.k):new Date(b.k+'T00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+const isg=n=>(n<0?'':'+')+ijt(n);
+const iax=n=>n===0?'0':(n/1e6).toLocaleString('id-ID',{maximumFractionDigits:Math.abs(n)<1e7?1:0});
+function isteps(lo,hi,k){const r=(hi-lo)||1,s0=r/k,p=10**Math.floor(Math.log10(s0)),s=[1,2,5,10].map(x=>x*p).find(x=>x>=s0),o=[];for(let x=Math.ceil(lo/s)*s;x<=hi+1e-6;x+=s)o.push(x);return o}
+let ICH=null;
+function iprogress(){
+ const A=ivals();if(A.length<2)return'';const m=IPER[UI.invp]?UI.invp:'month',G=iperiods(A,m),B=G.slice(-IPER[m][1]),L=A.slice(Math.max(0,B[0].from-1)),b=B[B.length-1];
+ const W=360,x0=34,x1=W-4,H1=150,H2=120,lo=Math.min(...L.map(p=>Math.min(p.v,p.c))),hi=Math.max(...L.map(p=>Math.max(p.v,p.c))),pad=(hi-lo)*.08||1,a=lo-pad,z=hi+pad;
+ const X=i=>x0+(x1-x0)*(L.length<2?0:i/(L.length-1)),Y=n=>8+(H1-26)*(1-(n-a)/(z-a)),path=k=>L.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(p[k]).toFixed(1)).join('');
+ const pl=Math.min(0,...B.map(q=>q.p)),ph=Math.max(0,...B.map(q=>q.p)),pr=(ph-pl)||1,Y2=n=>8+(H2-26)*(1-(n-pl)/pr),sw=(x1-x0)/B.length,bw=Math.min(24,Math.max(2,sw-2));
+ const bar=(q,i)=>{const x=x0+sw*i+(sw-bw)/2,y=Y2(Math.max(0,q.p)),h=Math.max(1,Math.abs(Y2(q.p)-Y2(0))),r=Math.min(4,bw/2,h),up=q.p>=0;
+  return `<path data-i="${i}" class="${up?'bp':'bn'}" d="${up?`M${x} ${y+h}V${y+r}Q${x} ${y} ${x+r} ${y}H${x+bw-r}Q${x+bw} ${y} ${x+bw} ${y+r}V${y+h}Z`:`M${x} ${y}V${y+h-r}Q${x} ${y+h} ${x+r} ${y+h}H${x+bw-r}Q${x+bw} ${y+h} ${x+bw} ${y+h-r}V${y}Z`}"/>`};
+ const sh=q=>m==='year'?q.k:m==='month'?new Date(q.k+'-01T00:00').toLocaleDateString('en-GB',{month:'short'}):nice(q.k),dl=d=>new Date(d+'T00:00').toLocaleDateString('en-GB',m==='year'||m==='month'?{month:'short',year:'2-digit'}:{day:'numeric',month:'short'});
+ const ends=B.length>1?[[0,'start'],[B.length-1,'end']]:[[0,'middle']];ICH={L,B,m,X,Y,sw,x0,x1,W};
+ return `<h2>Progress</h2><div class="seg" role="group" aria-label="Chart period">${Object.entries(IPER).map(([k,t])=>`<button data-a="invp" data-v="${k}" aria-pressed="${k===m}">${t[0]}</button>`).join('')}</div>
+ <p class="inv-lead">${esc(iplab(b,m))}: <span class="${icl(b.p)}">${isg(b.p)} (${ipc(b.r)})</span></p><p class="meta" style="font-size:15px;margin:0">${b.ir!=null?`IHSG moved ${ipc(b.ir)} in the same time. `:''}Dividends are included, new money you added is not.</p>
+ <div class="inv-ch" id="inv-ch"><div class="inv-read" id="inv-read" aria-live="polite">Tap or slide on a chart to see any date.</div>
+ <svg viewBox="0 0 ${W} ${H1}" data-c="l" role="img" aria-label="Value of your investments against what you paid, ${IPER[m][2]}">${isteps(a,z,5).map(n=>`<line class="gr" x1="${x0}" x2="${x1}" y1="${Y(n)}" y2="${Y(n)}"/><text x="${x0-5}" y="${Y(n)+3.5}" text-anchor="end">${iax(n)}</text>`).join('')}<path class="cl" d="${path('c')}"/><path class="vl" d="${path('v')}"/><line class="xh" y1="4" y2="${H1-18}"/><circle class="dt" r="4.5"/><text x="${x0}" y="${H1-3}">${dl(L[0].d)}</text><text x="${x1}" y="${H1-3}" text-anchor="end">${dl(L[L.length-1].d)}</text></svg>
+ <div class="inv-leg"><span><i></i>Value now</span><span><i class="c"></i>What you paid</span><span>Rp million, without cash</span></div>
+ <p class="inv-cap">Gain or loss, ${IPER[m][2]} <span class="meta">(Rp million)</span></p>
+ <svg viewBox="0 0 ${W} ${H2}" data-c="b" role="img" aria-label="Gain or loss per period">${isteps(pl,ph,5).map(n=>`<line class="gr" x1="${x0}" x2="${x1}" y1="${Y2(n)}" y2="${Y2(n)}"/><text x="${x0-5}" y="${Y2(n)+3.5}" text-anchor="end">${iax(n)}</text>`).join('')}${B.map(bar).join('')}${ends.map(([i,t])=>`<text x="${t==='start'?x0:t==='end'?x1:(x0+x1)/2}" y="${H2-3}" text-anchor="${t}">${sh(B[i])}</text>`).join('')}</svg></div>
+ <details class="inv-more"><summary>Show the numbers</summary><div class="scroll"><table class="inv-t m"><thead><tr><th>Period</th><th>Gain or loss</th><th>%</th><th>IHSG</th></tr></thead><tbody>${[...B].reverse().map(q=>`<tr><td>${esc(iplab(q,m))}</td><td class="${icl(q.p)}">${isg(q.p)}</td><td>${ipc(q.r)}</td><td>${q.ir==null?'–':ipc(q.ir)}</td></tr>`).join('')}</tbody></table></div></details>`}
+function ichwire(){const box=$('#inv-ch');if(!box||!ICH)return;const {L,B,m,X,Y,sw,x0,x1,W}=ICH,rd=$('#inv-read');
+ box.querySelectorAll('svg').forEach(s=>{const mv=e=>{const r=s.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W;
+   if(s.dataset.c==='l'){const i=Math.max(0,Math.min(L.length-1,Math.round((x-x0)/(x1-x0)*(L.length-1)))),p=L[i],h=s.querySelector('.xh'),c=s.querySelector('.dt');h.setAttribute('x1',X(i));h.setAttribute('x2',X(i));h.style.opacity=.5;c.setAttribute('cx',X(i));c.setAttribute('cy',Y(p.v));c.style.opacity=1;
+    rd.innerHTML=`<b>${new Date(p.d+'T00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}</b>: value <b>${ijt(p.v)}</b>, paid ${ijt(p.c)}<br>Unrealized <span class="${icl(p.v-p.c)}">${isg(p.v-p.c)} (${ipc(p.c?(p.v/p.c-1)*100:0)})</span>`}
+   else{const i=Math.max(0,Math.min(B.length-1,Math.floor((x-x0)/sw))),q=B[i];s.querySelectorAll('path').forEach(z=>z.classList.toggle('dim',+z.dataset.i!==i));rd.innerHTML=`<b>${esc(iplab(q,m))}</b>: <span class="${icl(q.p)}">${isg(q.p)} (${ipc(q.r)})</span>${q.ir==null?'':`<br>IHSG ${ipc(q.ir)}`}`}};
+  s.addEventListener('pointerdown',mv);s.addEventListener('pointermove',mv);s.addEventListener('pointerleave',()=>{s.querySelectorAll('.dim').forEach(z=>z.classList.remove('dim'));s.querySelectorAll('.xh,.dt').forEach(z=>z.style.opacity=0)})})}
+function igains(C){
+ const R=(INV.gains||[]).filter(r=>!yes(r.void)&&r.date&&iown(r)),ys=[...new Set(R.map(r=>r.date.slice(0,4)))].sort().reverse(),y=UI.invy==='all'||ys.includes(UI.invy)?UI.invy:ys[0],F=R.filter(r=>y==='all'||r.date.startsWith(y)),S=F.filter(r=>r.type==='sell').sort((a,b)=>b.date.localeCompare(a.date)),sum=(l,k)=>l.reduce((t,r)=>t+(inum(r[k])||0),0);
+ const g=sum(S,'gain'),c=sum(S,'cost'),d=sum(F.filter(r=>r.type==='dividend'),'gain'),inv=C.tot-C.cash,ic=C.cost-C.cash,u=inv-ic,t=y==='all'?'all years tracked':y,w=S.filter(r=>inum(r.gain)>0).length;
+ const row=r=>{const a=inum(r.gain)||0,k=inum(r.cost);return `<div class="inv-r" style="cursor:default"><span><b>${esc(r.symbol)}</b> <span class="nm">${esc(r.account)}</span><br><span class="nm">${new Date(r.date+'T00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}, sold for ${ijt(inum(r.proceeds)||0)}</span></span><span class="rr ${icl(a)}">${isg(a)}<br>${k?ipc(a/k*100):'–'}</span></div>`};
+ return `<h2>Gains</h2>${ys.length>1?`<div class="chips" style="flex-wrap:wrap;margin-bottom:6px">${[...ys,'all'].map(k=>`<button class="chip" data-a="invy" data-v="${k}" aria-pressed="${k===y}">${k==='all'?'All':k}</button>`).join('')}</div>`:''}
+ <div class="group"><div class="inv-r" style="cursor:default"><span><b>Unrealized</b><br><span class="nm">On what you still hold, today</span></span><span class="rr ${icl(u)}">${isg(u)}<br>${ipc(ic?u/ic*100:0)}</span></div>
+ ${R.length?`<div class="inv-r" style="cursor:default"><span><b>Realized</b><br><span class="nm">From ${S.length} sale${S.length===1?'':'s'}, ${w} at a gain, ${t}</span></span><span class="rr ${icl(g)}">${isg(g)}<br>${c?ipc(g/c*100):'–'}</span></div>
+ <div class="inv-r" style="cursor:default"><span><b>Dividends and coupons</b><br><span class="nm">Paid to you, ${t}</span></span><span class="rr ${icl(d)}">${isg(d)}</span></div>`:''}</div>
+ ${S.length?`<details class="inv-more"><summary>Show every sale</summary><div class="group">${S.map(row).join('')}</div></details>`:''}`}
 function invest(){
  const head=`<h1>Money</h1>${mtabs()}`;
  if(!INV||!(INV.hold||[]).length){view.innerHTML=head+`<div class="group"><div class="empty">${!live()?'Connect your Google Sheet in Settings to see your portfolio.':INVERR?"Couldn't load your investments: "+esc(INVERR):'Loading your portfolio…'}</div></div>${INVERR?'<button class="btn" data-a="invload" style="margin-top:10px">Try again</button>':''}`;if(live()&&!INVERR)loadInv();return}
  const C=invCalc(),hl=idaily('headline')[0],act=idaily('action'),ga=idaily('gauge'),fl=idaily('flow'),nw=idaily('news'),ih=C.S.IHSG,L=Object.values(C.P).filter(x=>x.kind!=='cash').sort((a,b)=>b.v-a.v);
- const gain=C.tot-C.cost,ihp=ih&&inum(ih.price),ihm=ih&&inum(ih.ma200),old=hl&&hl.date<iso(-4);
+ const own=iowners(),iv=ivals(),ld=iv.length>1?iv[iv.length-1].p:C.day,ihp=ih&&inum(ih.price),ihm=ih&&inum(ih.ma200),old=hl&&hl.date<iso(-4);
  const f0=fl.find(x=>!x.symbol),fr=fl.filter(x=>x.symbol&&inum(x.tag)!=null).sort((a,b)=>inum(b.tag)-inum(a.tag)),fm=Math.max(1,...fr.map(x=>Math.abs(inum(x.tag))));
  const row=x=>{const g=x.c?(x.v/x.c-1)*100:0,k=x.s?isig(x.s):'';return `<button class="inv-r" data-a="invsym" data-id="${esc(x.symbol)}"><span><b>${esc(x.symbol)}</b> <span class="nm">${esc(x.name)}</span><br><span class="nm">${k?ISIG[k][0]:'No price history'}</span></span><span class="rr">${ijt(x.v)}<br><span class="${icl(g)}">${ipc(g)}</span></span></button>`};
  const wf=UI.invf||'all',opts=[['all','All'],['high','Near the top'],['bottom','Near the bottom'],['big','Biggest losses']];
  const F=wf==='all'?L:wf==='high'?L.filter(x=>x.s&&isig(x.s)==='high'):wf==='bottom'?L.filter(x=>x.s&&['low','fall'].includes(isig(x.s))):[...L].filter(x=>x.v<x.c).sort((a,b)=>(a.v-a.c)-(b.v-b.c)).slice(0,10);
  const kmax=Math.max(1,...Object.values(C.kind));
- view.innerHTML=head+`${INVERR?`<div class="sync err" style="margin-bottom:12px">Showing the last saved copy. ${esc(INVERR)}</div>`:''}
- <section class="inv-hero"><div class="big">${rp(C.tot)}</div><div class="sub2"><span>Last day <em class="${icl(C.day)}" style="font-style:normal">${C.day<0?'':'+'}${ijt(C.day)}</em></span><span>Since you bought <em class="${icl(gain)}" style="font-style:normal">${gain<0?'':'+'}${ijt(gain)} (${ipc(C.cost?gain/C.cost*100:0)})</em></span></div><p class="meta" style="margin:6px 0 0">Prices from ${ih?nice(ih.date):'the last close'}. Dividends you received are not counted in the gain.</p></section>
+ view.innerHTML=head+`${own.length>1?`<div class="chips" style="flex-wrap:wrap;margin:0 0 10px">${['',...own].map(o=>`<button class="chip" data-a="invo" data-v="${esc(o)}" aria-pressed="${(UI.invo||'')===o}">${o?esc(o):'Everyone'}</button>`).join('')}</div>`:''}${INVERR?`<div class="sync err" style="margin-bottom:12px">Showing the last saved copy. ${esc(INVERR)}</div>`:''}
+ <section class="inv-hero"><div class="big">${rp(C.tot)}</div><div class="sub2"><span>Last day <em class="${icl(ld)}" style="font-style:normal">${isg(ld)}</em></span><span>Of which cash ${ijt(C.cash)}</span></div><p class="meta" style="margin:6px 0 0">Prices from ${ih?nice(ih.date):'the last close'}.</p></section>
+ ${iprogress()}${igains(C)}
  ${hl?`<h2>Today's digest <span class="n">${nice(hl.date)}</span></h2>${old?'<div class="sync note">This digest is more than 4 days old. The morning check may have stopped.</div>':''}<p class="inv-lead">${itx(hl.title)}</p><p class="meta" style="font-size:15px;margin:0 0 8px">${itx(hl.summary)}</p><div class="group">${act.map(iitem).join('')}</div>`:''}
  <h2>Market mood</h2><div class="inv-g">${ga.map(g=>{const n=Math.max(0,Math.min(100,inum(g.tag)||0));return `<div><div class="gt">${esc(g.title)}</div><div class="gv">${esc(g.tag)}</div><div class="inv-bar" role="img" aria-label="${esc(g.tag)} out of 100"><i style="left:${n}%"></i></div><div class="gt">${esc(g.summary)}</div></div>`}).join('')}${ihp&&ihm?`<div><div class="gt">IHSG against its 200-day average</div><div class="gv ${icl(ihp-ihm)}">${ipc((ihp/ihm-1)*100)}</div><div class="gt" style="margin-top:8px">${Math.round(ihp).toLocaleString('id-ID')} now, average ${Math.round(ihm).toLocaleString('id-ID')}. RSI ${Math.round(inum(ih.rsi))}.</div></div>`:''}</div>
  ${fr.length?`<h2>Foreign money flow</h2>${f0?`<p class="inv-lead">${inum(f0.tag)<0?'Net selling':'Net buying'} <span class="${icl(inum(f0.tag))}">Rp ${Math.abs(inum(f0.tag)).toLocaleString('id-ID')} billion</span></p><p class="meta" style="font-size:15px;margin:0 0 8px">${itx(f0.summary)}</p>`:''}<div class="group">${fr.map(x=>{const n=inum(x.tag),w=Math.abs(n)/fm*100;return `<div class="inv-f"><b>${esc(x.symbol)}${C.P[x.symbol]?'<small>You own</small>':''}</b><span class="l">${n<0?`<i style="width:${w}%"></i>`:''}</span><span class="r">${n>=0?`<i style="width:${w}%"></i>`:''}</span><span class="v ${icl(n)}">${n<0?'−':'+'}${Math.abs(n).toLocaleString('id-ID')}</span></div>`}).join('')}</div><p class="meta" style="margin-top:6px">${f0?esc(f0.title)+'. ':''}${ilink(f0&&f0.link)}</p>`:''}
@@ -1486,7 +1546,7 @@ function invest(){
  <div class="group">${(wf==='all'&&!UI.invAll?F.slice(0,12):F).map(row).join('')||'<div class="empty">None right now.</div>'}</div>${wf==='all'&&!UI.invAll&&F.length>12?`<button class="btn" data-a="invall" style="margin-top:10px">Show all ${F.length}</button>`:''}
  <h2>What it is made of</h2>${Object.entries(C.kind).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="rbar"><span class="rl">${esc(IKIND[k]||k)}</span><span class="rt"><i class="mid" style="width:${(v/kmax*100).toFixed(1)}%"></i></span><span class="rv">${(v/C.tot*100).toLocaleString('id-ID',{maximumFractionDigits:v/C.tot<.01?1:0})}%</span></div>`).join('')}
  <h2>Accounts</h2><div class="group">${Object.entries(C.acc).sort((a,b)=>b[1].v-a[1].v).map(([k,x])=>{const g=(x.v/x.c-1)*100;return `<div class="inv-r" style="cursor:default"><span><b>${esc(k)}</b><br><span class="nm">Holdings as of ${nice(x.asof)}</span></span><span class="rr">${ijt(x.v)}<br><span class="${icl(g)}">${ipc(g)}</span></span></div>`}).join('')}${C.miss.map(h=>`<div class="inv-r" style="cursor:default"><span><b>${esc(h.account)}</b><br><span class="nm">${esc(h.name)}</span></span><span class="rr nm">Not counted yet<br>${esc(h.note)}</span></div>`).join('')}</div>
- <p class="samp">The readings come from fixed rules on past prices, and broker targets are the brokers' opinions. They can be wrong. This is information to help you decide, not financial advice.</p>`}
+ <p class="samp">The readings come from fixed rules on past prices, and broker targets are the brokers' opinions. They can be wrong. This is information to help you decide, not financial advice.</p>`;ichwire()}
 function invPane(sym){
  const C=invCalc(),x=C.P[sym];if(!x)return;const s=x.s,c=x.ccy,g=x.c?(x.v/x.c-1)*100:0,k=s?isig(s):'',calls=icalls(sym);
  const rel=(INV.daily||[]).filter(r=>!yes(r.void)&&['action','news'].includes(r.section)&&(r.symbol||'').split(/\s+/).includes(sym)).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6);
@@ -1784,6 +1844,7 @@ document.addEventListener('click',async e=>{
   D.people.push(p);touch('people');say(c.name+' added to People.');contactsPane($('#cq')?$('#cq').value:'')}
  if(a==='cashgo'){UI.view='money';UI.mt='books';saveUI();closePane();render();$('#main').scrollTop=0;return}
  if(a==='mt'){UI.mt=v;UI.book='';saveUI();money();return}
+ if(a==='invp'||a==='invy'||a==='invo'){UI[a]=v;saveUI();const y=$('#main').scrollTop;money();$('#main').scrollTop=y;return}
  if(a==='invf'){UI.invf=v;saveUI();const y=$('#main').scrollTop;money();$('#main').scrollTop=y;return}
  if(a==='invall'){UI.invAll=1;const y=$('#main').scrollTop;money();$('#main').scrollTop=y;return}
  if(a==='invsym'){invPane(id);return}
