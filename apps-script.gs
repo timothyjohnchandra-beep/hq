@@ -7,7 +7,7 @@
 const SHEET_ID = 'PASTE_SHEET_ID_HERE';            // fallback only; Script property SHEET_ID wins
 const TOKEN = 'PASTE_YOUR_SECRET_TOKEN_HERE';      // fallback only; Script property HQ_TOKEN wins
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VERSION = '2026-12-18 15.00'; // shown in HQ › Settings, so you can tell which copy is deployed
+const SCRIPT_VERSION = '2027-01-01 22.45'; // shown in HQ › Settings, so you can tell which copy is deployed
 const ROOT_FOLDER = 'Claude';      // everything HQ creates lives inside this Drive folder
 const NOTES_FOLDER = 'HQ Notes';
 const BUFFER_MIN = 10;               // extra minutes added before every leave-by time
@@ -447,7 +447,7 @@ function contacts_() {
  * Books it cannot place go to "00 New – to sort" for Claude to look at.
  * Run setupBookTrigger once to switch on the nightly run (about 3 a.m. Jakarta).
  */
-const LIB_FOLDERS = ['00 New – to sort', '01 Bible – Old Testament', '02 Bible – New Testament', '03 Theology & Bible Study', '04 Holy Spirit, Pentecost & Revival', '05 Discipleship & Spiritual Formation', '06 Church & Pastoral Leadership', '07 Counseling & Care', '08 Apologetics & Faith Questions', '09 Leadership & Business', '10 Personal Growth & Psychology', '11 Money & Giving', '12 Marriage, Family & Youth', '13 Fiction', '14 History, Economics & World Affairs', '99 Duplicates & files to check'];
+const LIB_FOLDERS = ['00 New – to sort', '01 Bible – Old Testament', '02 Bible – New Testament', '03 Theology & Bible Study', '04 Holy Spirit, Pentecost & Revival', '05 Discipleship & Spiritual Formation', '06 Church & Pastoral Leadership', '07 Counseling & Care', '08 Apologetics & Faith Questions', '09 Leadership & Business', '10 Personal Growth & Psychology', '11 Money & Giving', '12 Marriage, Family & Youth', '13 Fiction', '14 History, Economics & World Affairs', '15 Bible Commentaries', '99 Duplicates & files to check'];
 const OT = 'genesis|exodus|leviticus|numbers|deuteronomy|joshua|judges|ruth|samuel|kings|chronicles|ezra|nehemiah|esther|job|psalms?|proverbs|ecclesiastes|song of songs|isaiah|jeremiah|lamentations|ezekiel|daniel|hosea|joel|amos|obadiah|jonah|micah|nahum|habakkuk|zephaniah|haggai|zechariah|malachi|old testament|hebrew bible|pentateuch|wisdom books';
 const NT = 'matthew|mark|luke|john|acts|romans|corinthians|galatians|ephesians|philippians|colossians|thessalonians|timothy|titus|philemon|hebrews|james|peter|jude|revelation|new testament|gospels?|paul';
 const COMMENTARY = /commentar|nicot|nicnt|nigtc|pntc|pillar|tntc|totc|tyndale|wbc|word biblical|expositor|niv application|apollos|holman|zecnt|baker exegetical|bible speaks|for you\b/i;
@@ -473,7 +473,9 @@ function libFolder_(code) {
 }
 function classifyBook_(title) {
   const t = title.toLowerCase();
-  if (COMMENTARY.test(t) || new RegExp('^\\(?(\\d\\s?)?(' + OT + '|' + NT + ')\\s*(\\d|$|-|:|\\()', 'i').test(t)) {
+  // Commentaries share one category, whatever Bible book they cover (Timothy, 1 Jan 2027).
+  if (/commentar/i.test(t) || COMMENTARY.test(t) && new RegExp('\\b(' + OT + '|' + NT + '|epistles?|prophets)\\b', 'i').test(t)) return '15';
+  if (new RegExp('^\\(?(\\d\\s?)?(' + OT + '|' + NT + ')\\s*(\\d|$|-|:|\\()', 'i').test(t)) {
     if (new RegExp('\\b(' + OT + ')\\b', 'i').test(t)) return '01';
     if (new RegExp('\\b(' + NT + ')\\b', 'i').test(t)) return '02';
   }
@@ -490,6 +492,16 @@ function isUnder_(file, folderId) {
   while (queue.length) {
     const f = queue.shift(); if (seen[f.getId()]) continue; seen[f.getId()] = 1;
     if (f.getId() === folderId) return true;
+    const up = f.getParents(); while (up.hasNext()) queue.push(up.next());
+  }
+  return false;
+}
+function isUnderName_(file, folderName) {   // is the file somewhere inside a folder with this name?
+  const seen = {}, queue = [];
+  const ps = file.getParents(); while (ps.hasNext()) queue.push(ps.next());
+  while (queue.length) {
+    const f = queue.shift(); if (seen[f.getId()]) continue; seen[f.getId()] = 1;
+    if (f.getName() === folderName) return true;
     const up = f.getParents(); while (up.hasNext()) queue.push(up.next());
   }
   return false;
@@ -558,9 +570,10 @@ function sortNewBooks_() {
     const f = it.next();
     if (isUnder_(f, papers.getId())) continue;
     if (isUnder_(f, lib.getId())) { if (registerBook_(known, f, folderCode_(f), '')) log.push('Listed ' + f.getName()); continue; }
-    const code = classifyBook_(f.getName()), dest = libFolder_(code), name = cleanBookName_(f.getName());
-    if (teachId && isUnder_(f, teachId)) {
-      if (copied[f.getId()]) continue;
+    const inComm = isUnderName_(f, 'Commentaries');   // Timothy's commentary folders: always copied, never moved (23 Dec 2026)
+    const code = inComm ? '15' : classifyBook_(f.getName()), dest = libFolder_(code), name = cleanBookName_(f.getName());
+    if (inComm || teachId && isUnder_(f, teachId)) {
+      if (copied[f.getId()] || dest.getFilesByName(name).hasNext()) continue;
       const c = f.makeCopy(name, dest); copied[f.getId()] = c.getId(); registerBook_(known, c, code, ''); log.push('Copied ' + name + ' → ' + dest.getName());
     } else {
       f.moveTo(dest); if (f.getName() !== name) f.setName(name); registerBook_(known, f, code, ''); log.push('Moved ' + name + ' → ' + dest.getName());
@@ -819,7 +832,7 @@ function setupGeminiSermons() {   // one hourly job: index with Gemini, then mov
    only if it sits in a Library category folder and Timothy owns it). It never overwrites a summary already there.
    If Gemini can't tell what a book says, the row stays empty, is retried only after 30 days (booksTried), and
    Claude's daily "Library: book summaries" task picks it up. When nothing is waiting a run takes ~2 s. */
-const BOOK_CATS = LIB_FOLDERS.filter(n => /^(0[1-9]|1[0-4]) /.test(n));
+const BOOK_CATS = LIB_FOLDERS.filter(n => /^(0[1-9]|1[0-5]) /.test(n));
 function epubText_(blob, max) {   // readable text of the first chapters, in reading order
   const files = Utilities.unzip(blob.setContentType('application/zip')), byName = {};
   files.forEach(f => byName[f.getName()] = f);
@@ -848,7 +861,7 @@ function bookPrompt_(title, author, cat, kind, text) {
     'Answer with ONE JSON object only. Keys: known, author, category, summary, usefulFor, keyPoints.',
     'author: the author(s) or editor(s) of this exact book, as printed (e.g. "Tremper Longman III"); "" if you are not sure.',
     'known: true only if you can tell what this exact book says, from the book text given or from sure knowledge of this exact title and author. If not, known = false and every other value "". Never invent.',
-    'category: the two-digit code that fits best, one of: ' + BOOK_CATS.join('; ') + '. A commentary goes by its Bible book (01 or 02).',
+    'category: the two-digit code that fits best, one of: ' + BOOK_CATS.join('; ') + '. Every commentary on a Bible book goes in 15, whichever Testament; 01 and 02 are for other books about the Old or New Testament.',
     'summary: 2-3 sentences in plain, warm English, in your own words: what the book is and its main argument or story. For a commentary: which Bible book, the series, its approach and strengths.',
     'usefulFor: one line on who or what it helps Timothy with, e.g. "Preaching through Exodus; background on the plagues", "Coaching department heads on accountability", "Youth talks on identity". For fiction, say it is leisure reading and any theme worth noticing.',
     'keyPoints: 3-5 short points separated by " | ".',
@@ -867,6 +880,22 @@ function moveBookFile_(f, code, me) {   // only from Claude/Library/<category>; 
   while (ps.hasNext()) { const p = ps.next(); if (!/^\d\d /.test(p.getName())) continue; const gp = p.getParents(); while (gp.hasNext()) if (gp.next().getId() === libId) inLib = true; }
   if (!inLib) return 'outside the Library folders, left in place';
   f.moveTo(libFolder_(code)); return 'moved';
+}
+/** Run by hand: moves the Library file of every book listed under 15 into "15 Bible Commentaries". Safe to run again. */
+function moveCommentaryFiles() {
+  const v = sheet_('books').getDataRange().getDisplayValues(), h = v[0], c = k => h.indexOf(k), me = Session.getEffectiveUser().getEmail();
+  const destId = libFolder_('15').getId(), end = Date.now() + 300000, n = { moved: 0, already: 0, left: 0 };
+  for (const r of v.slice(1)) {
+    if (!r[0] || r[c('void')] || r[c('category')] !== '15') continue;
+    if (Date.now() > end) { Logger.log('Out of time, run it again.'); break; }
+    try {
+      const f = DriveApp.getFileById(r[0]), ps = f.getParents();
+      if (ps.hasNext() && ps.next().getId() === destId) { n.already++; continue; }
+      const res = moveBookFile_(f, '15', me);
+      if (res === 'moved') n.moved++; else { n.left++; Logger.log(r[c('title')] + ': ' + res); }
+    } catch (e) { n.left++; Logger.log(r[c('title')] + ': ' + (e.message || e)); }
+  }
+  Logger.log(JSON.stringify(n)); return n;
 }
 function summarizeBooksGemini() { return beat_('booksum', summarizeBooksGemini_, arguments); }   // records the run for System health
 function summarizeBooksGemini_() {
