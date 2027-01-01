@@ -407,6 +407,24 @@ h2:not(.ed h2):not(.oodv h2) :is(.act,button,a,select,input,.n){text-transform:n
 .sclaude{background:var(--accfill);color:#1c1c1e}.sclaude svg{stroke:#1c1c1e}
 @media(max-width:700px){.side{background:color-mix(in srgb,var(--bg) 85%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top-width:.5px}}
 @media(prefers-reduced-motion:reduce){.btn:active,.lk:active,.circ:active,.cfab:active{transform:none}}
+/* INVESTMENTS (Money tab) */
+.inv-hero{padding:4px 0 14px}.inv-hero .big{font-size:clamp(32px,9vw,42px);font-weight:800;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
+.inv-hero .sub2{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:6px;font-size:15px;font-variant-numeric:tabular-nums}.inv-hero .sub2 span{color:var(--mut)}
+.inv-item a,.detail .inv-item a{color:var(--acc);font-weight:600;text-decoration:none}h1+.seg{margin-top:12px}
+.inv-lead{font-size:20px;font-weight:700;line-height:1.3;margin:2px 0 4px}
+.inv-item{display:block;padding:12px 2px;border-bottom:.5px solid var(--line)}.inv-item:last-child{border-bottom:0}
+.inv-item summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start}.inv-item summary::-webkit-details-marker{display:none}
+.inv-item b{font-weight:600}.inv-item p{margin:6px 0 4px;font-size:15px;color:var(--mut)}
+.inv-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px;padding:12px 2px}
+.inv-g .gv{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}.inv-g .gt{font-size:13px;color:var(--mut)}
+.inv-bar{position:relative;height:6px;border-radius:99px;background:var(--fill);margin:8px 0 6px}.inv-bar i{position:absolute;top:-4px;width:3px;height:14px;border-radius:2px;background:var(--ink);transform:translateX(-50%)}
+.inv-f{display:grid;grid-template-columns:4.2em minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:0;padding:6px 2px;font-size:15px;font-variant-numeric:tabular-nums}
+.inv-f .l,.inv-f .r{height:14px;display:flex}.inv-f .l{justify-content:flex-end;border-right:1px solid var(--line)}.inv-f .l i{background:var(--inv-neg);border-radius:3px 0 0 3px}.inv-f .r i{background:var(--inv-pos);border-radius:0 3px 3px 0}.inv-f i{display:block;height:100%}.inv-f .v{min-width:4.2em;text-align:right}.inv-f b small{color:var(--acc);font-weight:600;font-size:11px;display:block;line-height:1}
+:root{--inv-pos:#2e8b57;--inv-neg:#c4473a}
+.inv-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:11px 2px;border-bottom:.5px solid var(--line);cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left;font:inherit;color:inherit}.inv-r:last-child{border-bottom:0}
+.inv-r .rr{text-align:right;font-variant-numeric:tabular-nums}.inv-r .nm{color:var(--mut);font-size:14px}
+.inv-band{position:relative;height:34px;margin:22px 0 30px;border-radius:6px;background:var(--fill)}.inv-band i{position:absolute;top:-5px;bottom:-5px;width:3px;background:var(--ink);border-radius:2px;transform:translateX(-50%)}.inv-band u{position:absolute;top:0;bottom:0;width:0;border-left:1.5px dashed var(--mut)}.inv-band span{position:absolute;font-size:12px;color:var(--mut);white-space:nowrap}.inv-band .n{top:-23px;color:var(--ink);font-weight:700;transform:translateX(-50%)}.inv-band .a{top:38px;left:0}.inv-band .z{top:38px;right:0}
+.inv-t{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}.inv-t td{padding:8px 2px;border-bottom:.5px solid var(--line)}.inv-t td:last-child{text-align:right}
 </style>
 </head>
 <body>
@@ -450,7 +468,7 @@ const CHECK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const ls={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
 /* ---------- state ---------- */
-const VERSION='48 · 10 Dec 2026';
+const VERSION='49 · 1 Jan 2027';
 const TABS=['tasks','people','notes_index','places','habits','books','highlights','cashbooks','cash_entries','briefs','reading_log','sermons','notebooks'];
 let cfg=ls.get('hq-cfg',{});
 const live=()=>!!(cfg.url&&cfg.token);
@@ -537,7 +555,7 @@ async function load(){
   syncState={s:'ok',at:hm(new Date())};render();
   api({action:'calendar',days:2}).then(c=>{EV=c.events;ls.set('hq-ev',EV);if(UI.view==='today')render()}).catch(e=>{syncState={s:'error',msg:'Calendar: '+e.message};showSync()});
   BRIEFING=1;api({action:'brief'}).then(b=>{BRIEFING=0;BRIEF=b.brief;ls.set('hq-brief',BRIEF);if(UI.view==='today')render()}).catch(e=>{BRIEFING=0;BRIEFERR=e.message;if(UI.view==='today')render()});
-  loadHealth();
+  loadHealth();loadInv();
   if(CONTACTS.day!==TODAY)fillFromContacts(true).then(r=>{if(r.n&&UI.view==='people')people()}).catch(()=>{});
   if(!VERSE||VERSE.day!==TODAY||!VERSE.ref||/verse of the day/i.test(VERSE.ref)||!VERSE.v3)api({action:'verse'}).then(v=>{VERSE=fixVerse({...v.verse,day:TODAY,v3:1});ls.set('hq-verse',VERSE);if(UI.view==='today')render()}).catch(e=>{VERSE={day:TODAY,err:/Unknown action/.test(e.message)?'old':e.message};if(UI.view==='today')render()});
  }catch(e){ensure();HEALTHERR=e.message;syncState={s:'error',msg:e.message};render()}
@@ -699,7 +717,7 @@ function today(){
  ${tsec('email',`<h2>Email <span class="n">${BRIEF?BRIEF.unread:''}</span></h2>`,emailList())}
  ${(()=>{const u=unsubCard();return u?tsec('unsub','<h2>Unsubscribe report</h2>',u):''})()}
  ${tsec('links','<h2>Quick links</h2>',`<div class="links"><button class="lk" data-a="go" data-v="sermons"><i style="background:#ffd60a"></i>Sermon map</button><a class="lk" href="https://www.bible.com/verse-of-the-day" target="_blank" rel="noopener"><i style="background:#c4262e"></i>Verse of the Day</a><a class="lk" href="${safeUrl(cfg.plan||'https://www.bible.com/reading-plans')}" target="_blank" rel="noopener"><i style="background:#c4262e"></i>My reading plan</a><a class="lk" href="${safeUrl(cfg.playlist||worshipMix())}" target="_blank" rel="noopener" data-worship="1"><i style="background:#ff0033"></i>Worship playlist</a></div>`)}
- ${tsec('cash','<h2>Cashbook</h2>',`${(()=>{const[a,b]=periodRange('month');const mt=totals(D.cash_entries.filter(e=>!yes(e.void)&&e.date>=a&&e.date<=b));const td=totals(D.cash_entries.filter(e=>!yes(e.void)&&e.date===TODAY));return `<button class="mcard" data-a="go" data-v="money"><span class="mci"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1.5"/></svg></span><span class="mct"><b>Cashbook</b><span>Today: <em class="pos">+${rp(td.i).replace('Rp ','')}</em> <em class="neg">−${rp(td.o).replace('Rp ','')}</em> · This month net <em class="${mt.net<0?'neg':'pos'}">${rp(mt.net)}</em></span></span><span class="mcgo">›</span></button>`})()}`)}
+ ${tsec('cash','<h2>Cashbook</h2>',`${(()=>{const[a,b]=periodRange('month');const mt=totals(D.cash_entries.filter(e=>!yes(e.void)&&e.date>=a&&e.date<=b));const td=totals(D.cash_entries.filter(e=>!yes(e.void)&&e.date===TODAY));return `<button class="mcard" data-a="cashgo"><span class="mci"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1.5"/></svg></span><span class="mct"><b>Cashbook</b><span>Today: <em class="pos">+${rp(td.i).replace('Rp ','')}</em> <em class="neg">−${rp(td.o).replace('Rp ','')}</em> · This month net <em class="${mt.net<0?'neg':'pos'}">${rp(mt.net)}</em></span></span><span class="mcgo">›</span></button>`})()}`)}
  ${['morning','noon','evening'].map(p=>tsec(p,`<h2>${p==='noon'?'Afternoon':p[0].toUpperCase()+p.slice(1)}</h2>`,grp(items.filter(i=>i.part===p).map(row),'Nothing planned.'))).join('')}
  ${tsec('overdue',`<h2 style="color:${over.length?'var(--red)':'inherit'}">Overdue <span class="n">${over.length}</span>${over.length?'<button class="btn link act" data-a="fresh">Fresh start</button>':''}</h2>`,`${grp(over.map(row),'All caught up.')}`)}
  ${tsec('claude',`<h2>For Claude <span class="n">${fc.length}</span><button class="btn link act" data-a="askclaude">Add</button></h2>`,`${grp(fc.map(row),'Nothing waiting. Tap the Claude button to hand something over.')}`)}
@@ -1410,12 +1428,88 @@ function filtered(bid){const f=UI.cf||{};const[a,b]=periodRange(f.p||'all');cons
  return liveEntries(bid).filter(e=>e.date>=a&&e.date<=b&&(!f.t||e.type===f.t)&&(!f.c||e.category===f.c)&&(!f.m||e.mode===f.m)&&(!q||(e.remark+' '+e.party+' '+e.category+' '+e.amount).toLowerCase().includes(q)))}
 function cashSample(){return{cashbooks:[{id:'cb1',name:'Household',world:'personal',currency:'IDR',order:'1',created:TODAY,void:''},{id:'cb2',name:'Church petty cash',world:'church',currency:'IDR',order:'2',created:TODAY,void:''}],
  cash_entries:[{id:'x1',bookId:'cb1',type:'in',amount:'15000000',date:iso(-20),time:'09:00',remark:'Monthly allowance',category:'Income',mode:'Bank transfer',party:'',created:iso(-20)},{id:'x2',bookId:'cb1',type:'out',amount:'1250000',date:iso(-3),time:'19:10',remark:'Groceries',category:'Food',mode:'Debit card',party:'',created:iso(-3)},{id:'x3',bookId:'cb1',type:'out',amount:'350000',date:TODAY,time:'08:15',remark:'Fuel',category:'Transport',mode:'QRIS',party:'',created:TODAY},{id:'x4',bookId:'cb2',type:'in',amount:'2000000',date:iso(-6),time:'10:00',remark:'Top up from treasurer',category:'Top up',mode:'Cash',party:'',created:iso(-6)},{id:'x5',bookId:'cb2',type:'out',amount:'480000',date:iso(-1),time:'13:00',remark:'Snacks for Build',category:'Events',mode:'Cash',party:'',created:iso(-1)}]}}
+/* ---------- INVESTMENTS (Money › Investments) ----------
+ Read-only view of four Sheet tabs: inv_hold (what he owns), inv_signals (prices, averages, bands), inv_daily (the weekday digest), inv_values (total per day).
+ They are NOT in TABS, so the app can never overwrite them; each is read with action=read. */
+const INVT={hold:'inv_hold',signals:'inv_signals',daily:'inv_daily',values:'inv_values'};
+let INV=ls.get('hq-inv',null),INVERR='',INVBUSY=0;
+async function loadInv(){if(!live()||INVBUSY)return;INVBUSY=1;
+ try{const k=Object.keys(INVT),r=await Promise.all(k.map(x=>api({action:'read',name:INVT[x]})));const n={at:new Date().toISOString()};k.forEach((x,i)=>n[x]=r[i].rows||[]);INV=n;INVERR='';ls.set('hq-inv',INV)}
+ catch(e){INVERR=e.message}
+ INVBUSY=0;if(UI.view==='money'&&!UI.book&&UI.mt!=='books')money()}
+const inum=x=>{const n=parseFloat(String(x??'').replace(/,/g,''));return isFinite(n)?n:null};
+const ipx=(n,c)=>n==null?'–':c==='USD'?'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):n>=1e5||n%1===0?Math.round(n).toLocaleString('id-ID'):n.toLocaleString('id-ID',{maximumFractionDigits:n<10?4:0});
+const ipc=n=>n==null?'–':(n<0?'−':'+')+Math.abs(n).toLocaleString('id-ID',{maximumFractionDigits:Math.abs(n)>=10?0:1})+'%';
+/* Digest text is written 1,234.5; show it the way the rest of Money does (1.234,5). */
+const itx=t=>esc(t).replace(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+/g,m=>m.replace(/[.,]/g,c=>c===','?'.':','));
+const icl=n=>n<0?'neg':'pos';
+const ijt=n=>{const a=Math.abs(n),s=n<0?'−':'';return a>=1e6?s+'Rp '+(a/1e6).toLocaleString('id-ID',{maximumFractionDigits:1})+' jt':rp(n)};
+const IKIND={stock:'Indonesian stocks',us:'US stocks',bond:'Bonds',silver:'Silver',crypto:'Crypto',cash:'Cash',fund:'Reksa dana',gold:'Gold'};
+/* One plain reading per symbol from fixed rules. It describes where the price sits; it does not predict. */
+const ISIG={high:['Near the top of its range','Price is at or above the upper Bollinger Band, or RSI is 70 or more. People who take profit in steps often look here.'],
+ low:['Near the bottom, trend still up','Price is close to the lower band, or RSI is 30 or less, while still above the 200-day average. People who add in steps often look here.'],
+ fall:['Near the bottom, trend down','Price is close to the lower band, or RSI is 30 or less, but below the 200-day average. Cheap can get cheaper: many wait for it to climb back over the 50-day average.'],
+ up:['Trending up','Price is above its 50-day and 200-day averages.'],down:['Below its averages','Price is under its 50-day and 200-day averages, and not yet near the bottom band.'],mid:['Mixed','Price is between its 50-day and 200-day averages.']};
+function isig(s){const p=inum(s.price),u=inum(s.bbup),l=inum(s.bblow),r=inum(s.rsi),a=inum(s.ma50),b=inum(s.ma200);if(p==null||u==null||l==null||a==null||b==null)return'';
+ const w=u>l?(p-l)/(u-l):.5;if(w>=.95||r>=70)return'high';if(w<=.1||r<=30)return p>b?'low':'fall';if(p>a&&p>b)return'up';if(p<a&&p<b)return'down';return'mid'}
+function invCalc(){
+ const S={};(INV.signals||[]).forEach(s=>S[s.symbol]=s);const fx=inum(S.USDIDR&&S.USDIDR.price),P={},acc={},kind={},miss=[];let tot=0,cost=0,day=0;
+ (INV.hold||[]).filter(h=>!yes(h.void)).forEach(h=>{const q=inum(h.qty),a=inum(h.avg),s=S[h.symbol],p=(s&&inum(s.price))??inum(h.price),k=h.ccy==='USD'?fx:1;
+  if(q==null||p==null||a==null||!k){miss.push(h);return}
+  const v=q*p*k,c=q*a*k,d=s&&inum(s.prev)!=null?q*(p-inum(s.prev))*k:0;tot+=v;cost+=c;day+=d;
+  const x=P[h.symbol]=P[h.symbol]||{symbol:h.symbol,name:h.name,kind:h.kind,ccy:h.ccy,v:0,c:0,d:0,q:0,s,parts:[]};x.v+=v;x.c+=c;x.d+=d;x.q+=q;x.parts.push(h);
+  const y=acc[h.account]=acc[h.account]||{v:0,c:0,asof:''};y.v+=v;y.c+=c;if((h.asof||'')&&(!y.asof||h.asof>y.asof))y.asof=h.asof;kind[h.kind]=(kind[h.kind]||0)+v});
+ return{S,P,acc,kind,miss,tot,cost,day,fx}}
+const idaily=sec=>{const r=(INV.daily||[]).filter(x=>!yes(x.void)&&x.date);const d=r.map(x=>x.date).sort().pop();return r.filter(x=>x.date===d&&x.section===sec).sort((a,b)=>(+a.n||0)-(+b.n||0))};
+/* Broker calls stay useful for weeks: newest call per symbol, up to 60 days old. */
+const icalls=sym=>(INV.daily||[]).filter(x=>!yes(x.void)&&x.section==='call'&&x.symbol===sym&&x.date>=iso(-60)).sort((a,b)=>b.date.localeCompare(a.date)).filter((x,i,l)=>l.findIndex(y=>y.title===x.title)===i).slice(0,4);
+const ilink=(u,t)=>u?`<a href="${safeUrl(u)}" target="_blank" rel="noopener">${/mail\.google/.test(u)?'Open the email':t||'Read the source'}</a>`:'';
+const iitem=r=>`<details class="inv-item"><summary><b>${itx(r.title)}</b>${r.tag?`<span class="pill">${esc(r.symbol&&!/ /.test(r.symbol)?r.symbol+' · '+r.tag:r.tag)}</span>`:''}</summary><p>${itx(r.summary)}</p>${ilink(r.link)}</details>`;
+const mtabs=()=>`<div class="seg" role="group" aria-label="Money section"><button data-a="mt" data-v="inv" aria-pressed="${UI.mt!=='books'}">Investments</button><button data-a="mt" data-v="books" aria-pressed="${UI.mt==='books'}">Cash books</button></div>`;
+function invest(){
+ const head=`<h1>Money</h1>${mtabs()}`;
+ if(!INV||!(INV.hold||[]).length){view.innerHTML=head+`<div class="group"><div class="empty">${!live()?'Connect your Google Sheet in Settings to see your portfolio.':INVERR?"Couldn't load your investments: "+esc(INVERR):'Loading your portfolio…'}</div></div>${INVERR?'<button class="btn" data-a="invload" style="margin-top:10px">Try again</button>':''}`;if(live()&&!INVERR)loadInv();return}
+ const C=invCalc(),hl=idaily('headline')[0],act=idaily('action'),ga=idaily('gauge'),fl=idaily('flow'),nw=idaily('news'),ih=C.S.IHSG,L=Object.values(C.P).filter(x=>x.kind!=='cash').sort((a,b)=>b.v-a.v);
+ const gain=C.tot-C.cost,ihp=ih&&inum(ih.price),ihm=ih&&inum(ih.ma200),old=hl&&hl.date<iso(-4);
+ const f0=fl.find(x=>!x.symbol),fr=fl.filter(x=>x.symbol&&inum(x.tag)!=null).sort((a,b)=>inum(b.tag)-inum(a.tag)),fm=Math.max(1,...fr.map(x=>Math.abs(inum(x.tag))));
+ const row=x=>{const g=x.c?(x.v/x.c-1)*100:0,k=x.s?isig(x.s):'';return `<button class="inv-r" data-a="invsym" data-id="${esc(x.symbol)}"><span><b>${esc(x.symbol)}</b> <span class="nm">${esc(x.name)}</span><br><span class="nm">${k?ISIG[k][0]:'No price history'}</span></span><span class="rr">${ijt(x.v)}<br><span class="${icl(g)}">${ipc(g)}</span></span></button>`};
+ const wf=UI.invf||'all',opts=[['all','All'],['high','Near the top'],['bottom','Near the bottom'],['big','Biggest losses']];
+ const F=wf==='all'?L:wf==='high'?L.filter(x=>x.s&&isig(x.s)==='high'):wf==='bottom'?L.filter(x=>x.s&&['low','fall'].includes(isig(x.s))):[...L].filter(x=>x.v<x.c).sort((a,b)=>(a.v-a.c)-(b.v-b.c)).slice(0,10);
+ const kmax=Math.max(1,...Object.values(C.kind));
+ view.innerHTML=head+`${INVERR?`<div class="sync err" style="margin-bottom:12px">Showing the last saved copy. ${esc(INVERR)}</div>`:''}
+ <section class="inv-hero"><div class="big">${rp(C.tot)}</div><div class="sub2"><span>Last day <em class="${icl(C.day)}" style="font-style:normal">${C.day<0?'':'+'}${ijt(C.day)}</em></span><span>Since you bought <em class="${icl(gain)}" style="font-style:normal">${gain<0?'':'+'}${ijt(gain)} (${ipc(C.cost?gain/C.cost*100:0)})</em></span></div><p class="meta" style="margin:6px 0 0">Prices from ${ih?nice(ih.date):'the last close'}. Dividends you received are not counted in the gain.</p></section>
+ ${hl?`<h2>Today's digest <span class="n">${nice(hl.date)}</span></h2>${old?'<div class="sync note">This digest is more than 4 days old. The morning check may have stopped.</div>':''}<p class="inv-lead">${itx(hl.title)}</p><p class="meta" style="font-size:15px;margin:0 0 8px">${itx(hl.summary)}</p><div class="group">${act.map(iitem).join('')}</div>`:''}
+ <h2>Market mood</h2><div class="inv-g">${ga.map(g=>{const n=Math.max(0,Math.min(100,inum(g.tag)||0));return `<div><div class="gt">${esc(g.title)}</div><div class="gv">${esc(g.tag)}</div><div class="inv-bar" role="img" aria-label="${esc(g.tag)} out of 100"><i style="left:${n}%"></i></div><div class="gt">${esc(g.summary)}</div></div>`}).join('')}${ihp&&ihm?`<div><div class="gt">IHSG against its 200-day average</div><div class="gv ${icl(ihp-ihm)}">${ipc((ihp/ihm-1)*100)}</div><div class="gt" style="margin-top:8px">${Math.round(ihp).toLocaleString('id-ID')} now, average ${Math.round(ihm).toLocaleString('id-ID')}. RSI ${Math.round(inum(ih.rsi))}.</div></div>`:''}</div>
+ ${fr.length?`<h2>Foreign money flow</h2>${f0?`<p class="inv-lead">${inum(f0.tag)<0?'Net selling':'Net buying'} <span class="${icl(inum(f0.tag))}">Rp ${Math.abs(inum(f0.tag)).toLocaleString('id-ID')} billion</span></p><p class="meta" style="font-size:15px;margin:0 0 8px">${itx(f0.summary)}</p>`:''}<div class="group">${fr.map(x=>{const n=inum(x.tag),w=Math.abs(n)/fm*100;return `<div class="inv-f"><b>${esc(x.symbol)}${C.P[x.symbol]?'<small>You own</small>':''}</b><span class="l">${n<0?`<i style="width:${w}%"></i>`:''}</span><span class="r">${n>=0?`<i style="width:${w}%"></i>`:''}</span><span class="v ${icl(n)}">${n<0?'−':'+'}${Math.abs(n).toLocaleString('id-ID')}</span></div>`}).join('')}</div><p class="meta" style="margin-top:6px">${f0?esc(f0.title)+'. ':''}${ilink(f0&&f0.link)}</p>`:''}
+ ${nw.length?`<h2>News on your holdings</h2><div class="group">${nw.map(iitem).join('')}</div>`:''}
+ <h2>Holdings <span class="n">${L.length}</span></h2><div class="chips" style="flex-wrap:wrap;margin-bottom:6px">${opts.map(([k,t])=>`<button class="chip" data-a="invf" data-v="${k}" aria-pressed="${wf===k}">${t}</button>`).join('')}</div>
+ <div class="group">${(wf==='all'&&!UI.invAll?F.slice(0,12):F).map(row).join('')||'<div class="empty">None right now.</div>'}</div>${wf==='all'&&!UI.invAll&&F.length>12?`<button class="btn" data-a="invall" style="margin-top:10px">Show all ${F.length}</button>`:''}
+ <h2>What it is made of</h2>${Object.entries(C.kind).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="rbar"><span class="rl">${esc(IKIND[k]||k)}</span><span class="rt"><i class="mid" style="width:${(v/kmax*100).toFixed(1)}%"></i></span><span class="rv">${(v/C.tot*100).toLocaleString('id-ID',{maximumFractionDigits:v/C.tot<.01?1:0})}%</span></div>`).join('')}
+ <h2>Accounts</h2><div class="group">${Object.entries(C.acc).sort((a,b)=>b[1].v-a[1].v).map(([k,x])=>{const g=(x.v/x.c-1)*100;return `<div class="inv-r" style="cursor:default"><span><b>${esc(k)}</b><br><span class="nm">Holdings as of ${nice(x.asof)}</span></span><span class="rr">${ijt(x.v)}<br><span class="${icl(g)}">${ipc(g)}</span></span></div>`}).join('')}${C.miss.map(h=>`<div class="inv-r" style="cursor:default"><span><b>${esc(h.account)}</b><br><span class="nm">${esc(h.name)}</span></span><span class="rr nm">Not counted yet<br>${esc(h.note)}</span></div>`).join('')}</div>
+ <p class="samp">The readings come from fixed rules on past prices, and broker targets are the brokers' opinions. They can be wrong. This is information to help you decide, not financial advice.</p>`}
+function invPane(sym){
+ const C=invCalc(),x=C.P[sym];if(!x)return;const s=x.s,c=x.ccy,g=x.c?(x.v/x.c-1)*100:0,k=s?isig(s):'',calls=icalls(sym);
+ const rel=(INV.daily||[]).filter(r=>!yes(r.void)&&['action','news'].includes(r.section)&&(r.symbol||'').split(/\s+/).includes(sym)).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6);
+ const fl=(INV.daily||[]).filter(r=>!yes(r.void)&&r.section==='flow'&&r.symbol===sym).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
+ let band='';if(s&&k){const p=inum(s.price),l=inum(s.bblow),u=inum(s.bbup),m=inum(s.ma20),lo=Math.min(l,p),hi=Math.max(u,p),pad=(hi-lo)*.06||1,at=n=>((n-lo+pad)/(hi-lo+2*pad)*100).toFixed(1),np=Math.max(10,Math.min(90,at(p)));
+  band=`<h2>Technicals</h2><p class="inv-lead">${ISIG[k][0]}</p><p class="meta" style="font-size:15px">${ISIG[k][1]}</p>
+  <div class="inv-band" role="img" aria-label="Price ${ipx(p,c)} between lower band ${ipx(l,c)} and upper band ${ipx(u,c)}"><u style="left:${at(l)}%"></u><u style="left:${at(m)}%"></u><u style="left:${at(u)}%"></u><i style="left:${at(p)}%"></i><span class="n" style="left:${np}%">${ipx(p,c)}</span><span class="a">Lower band ${ipx(l,c)}</span><span class="z">Upper band ${ipx(u,c)}</span></div>
+  <table class="inv-t">${[['Lower band, possible level to add',ipx(l,c)],['Upper band, possible level to take profit',ipx(u,c)],['20-day average',ipx(m,c)],['50-day average',ipx(inum(s.ma50),c)],['200-day average',ipx(inum(s.ma200),c)],['RSI (over 70 hot, under 30 cold)',Math.round(inum(s.rsi))],['Highest and lowest close, about 11 months',ipx(inum(s.hi),c)+' / '+ipx(inum(s.lo),c)],['Change in 1 month',ipc((p/inum(s.p21)-1)*100)],...(inum(s.volavg)?[['Volume against its average',Math.round(inum(s.vol)/inum(s.volavg)*100)+'%']]:[])].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`}
+ openPane(`<div class="detail"><div class="dhead">${back}</div><h1>${esc(sym)}</h1><p class="sub">${esc(x.name)}</p>
+ <section class="inv-hero"><div class="big">${ijt(x.v)}</div><div class="sub2"><span class="${icl(g)}">${g<0?'':'+'}${ijt(x.v-x.c)} (${ipc(g)})</span><span>${(x.v/C.tot*100).toLocaleString('id-ID',{maximumFractionDigits:1})}% of your portfolio</span></div></section>
+ <table class="inv-t">${x.parts.map(h=>`<tr><td>${esc(h.account)}, ${inum(h.qty).toLocaleString('id-ID',{maximumFractionDigits:5})} ${x.kind==='bond'?'nominal':'units'}</td><td>bought at ${ipx(inum(h.avg),c)}</td></tr>`).join('')}</table>
+ ${band}
+ ${calls.length?`<h2>What brokers say</h2><div class="group">${calls.map(r=>`<div class="inv-item"><b>${esc(r.tag)}</b>: ${itx(r.title)}<p>${esc(r.summary)}. ${ilink(r.link)}</p></div>`).join('')}</div>`:''}
+ ${fl.length?`<h2>Foreign flow</h2><table class="inv-t">${fl.map(r=>{const n=inum(r.tag);return `<tr><td>Digest of ${nice(r.date)}</td><td class="${icl(n)}">${n<0?'−':'+'}Rp ${Math.abs(n).toLocaleString('id-ID')} billion</td></tr>`}).join('')}</table>`:''}
+ ${rel.length?`<h2>News and notes</h2><div class="group">${rel.map(iitem).join('')}</div>`:''}
+ <p class="samp">Levels come from past prices, not a forecast. The decision is yours.</p></div>`)}
 function money(){
  const bk=UI.book&&D.cashbooks.find(b=>b.id===UI.book&&!yes(b.void));
  if(bk)return bookView(bk);
+ if(UI.mt!=='books')return invest();
  const books=D.cashbooks.filter(b=>!yes(b.void)).sort((a,b)=>(+a.order||0)-(+b.order||0));
  const all=totals(liveEntries());const[ma,mb]=periodRange('month');const mt=totals(liveEntries().filter(e=>e.date>=ma&&e.date<=mb));
- view.innerHTML=`<h1>Money</h1><p class="sub">Cash books for home, church and the companies. Every entry is kept, never erased.</p>
+ view.innerHTML=`<h1>Money</h1>${mtabs()}<p class="sub">Cash books for home, church and the companies. Every entry is kept, never erased.</p>
  ${cashNeedsScript?'<div class="sync note" style="margin-bottom:14px">Saved on this device for now. It will sync to your Google Sheet once the bridge script is updated.</div>':''}
  <section class="msum"><div><b>Net balance, all books</b><div class="big ${all.net<0?'neg':''}">${rp(all.net)}</div></div><div><b>This month in</b><div class="pos">${rp(mt.i)}</div></div><div><b>This month out</b><div class="neg">${rp(mt.o)}</div></div></section>
  <h2>Books <span class="n">${books.length}</span><button class="btn link act" data-a="newbook">New book</button></h2>
@@ -1688,6 +1782,12 @@ document.addEventListener('click',async e=>{
  if(a==='cadd'){const c=(CONTACTS.list||[])[+v];if(!c)return;if(D.people.some(p=>!yes(p.void)&&cnorm(p.name)===cnorm(c.name))){say(c.name+' is already in People.');return}
   const p={id:uid(),name:c.name,world:UI.pw&&UI.pw!=='all'?UI.pw:'church',stage:'',tags:'',phone:c.phone?c.phone.replace(/\D/g,'').replace(/^0/,'62'):'',lastContact:'',nextDate:'',nextAction:'',waiting:'',birthday:c.birthday||'',notes:'',void:''};
   D.people.push(p);touch('people');say(c.name+' added to People.');contactsPane($('#cq')?$('#cq').value:'')}
+ if(a==='cashgo'){UI.view='money';UI.mt='books';saveUI();closePane();render();$('#main').scrollTop=0;return}
+ if(a==='mt'){UI.mt=v;UI.book='';saveUI();money();return}
+ if(a==='invf'){UI.invf=v;saveUI();const y=$('#main').scrollTop;money();$('#main').scrollTop=y;return}
+ if(a==='invall'){UI.invAll=1;const y=$('#main').scrollTop;money();$('#main').scrollTop=y;return}
+ if(a==='invsym'){invPane(id);return}
+ if(a==='invload'){INVERR='';INV=null;money();return}
  if(a==='openbook'){UI.book=id;UI.cf={};saveUI();closePane();money();$('#main').scrollTop=0}
  if(a==='newbook')bookPaneEdit(null);
  if(a==='bookmenu')bookPaneEdit(find('cashbooks',id));
