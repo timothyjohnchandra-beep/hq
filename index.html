@@ -1277,9 +1277,9 @@ function personPane(p){
  <p class="samp">Logging contact sets the next follow-up two weeks out.</p></div>`)}
 
 /* ---------- LIBRARY ---------- */
-const LIBCATS={'01':'Bible – Old Testament','02':'Bible – New Testament','03':'Theology & Bible Study','04':'Holy Spirit, Pentecost & Revival','05':'Discipleship & Spiritual Formation','06':'Church & Pastoral Leadership','07':'Counseling & Care','08':'Apologetics & Faith Questions','09':'Leadership & Business','10':'Personal Growth & Psychology','11':'Money & Giving','12':'Marriage, Family & Youth','13':'Fiction','14':'History, Economics & World Affairs'};
+const LIBCATS={'01':'Bible – Old Testament','02':'Bible – New Testament','03':'Theology & Bible Study','04':'Holy Spirit, Pentecost & Revival','05':'Discipleship & Spiritual Formation','06':'Church & Pastoral Leadership','07':'Counseling & Care','08':'Apologetics & Faith Questions','09':'Leadership & Business','10':'Personal Growth & Psychology','11':'Money & Giving','12':'Marriage, Family & Youth','13':'Fiction','14':'History, Economics & World Affairs','15':'Bible Commentaries'};
 const CATKEYS=Object.keys(LIBCATS).sort();
-const CATCOL={'01':'#7a3b2e','02':'#1f4e8c','03':'#3d5a4c','04':'#b0452a','05':'#5b3a7a','06':'#2f6f6a','07':'#6a5a2c','08':'#40566e','09':'#26323f','10':'#8a5a00','11':'#2e6b3a','12':'#a2456e','13':'#4b4b4b','14':'#5c4033'};
+const CATCOL={'01':'#7a3b2e','02':'#1f4e8c','03':'#3d5a4c','04':'#b0452a','05':'#5b3a7a','06':'#2f6f6a','07':'#6a5a2c','08':'#40566e','09':'#26323f','10':'#8a5a00','11':'#2e6b3a','12':'#a2456e','13':'#4b4b4b','14':'#5c4033','15':'#6b4a1f'};
 let COVERS=ls.get('hq-covers',{}),coverQ=[],coverBusy=0;
 const bookLink=b=>b.driveLink||(/^[\w-]{20,}$/.test(b.id)?`https://drive.google.com/file/d/${b.id}/view`:'');
 const readTime=m=>{m=Number(m)||0;if(!m)return'';if(m<60)return m+' min';const h=Math.round(m/60);return h+' hour'+(h>1?'s':'')};
