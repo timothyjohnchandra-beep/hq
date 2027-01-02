@@ -474,7 +474,7 @@ const CHECK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const ls={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
 /* ---------- state ---------- */
-const VERSION='50 · 1 Jan 2027';
+const VERSION='51 · 2 Jan 2027';
 const TABS=['tasks','people','notes_index','places','habits','books','highlights','cashbooks','cash_entries','briefs','reading_log','sermons','notebooks'];
 let cfg=ls.get('hq-cfg',{});
 const live=()=>!!(cfg.url&&cfg.token);
@@ -1316,7 +1316,7 @@ function pumpCovers(){if(!navigator.onLine)return;while(coverBusy<3&&coverQ.leng
  .catch(()=>{}).finally(()=>{coverBusy--;ls.set('hq-covers',COVERS);document.querySelectorAll(`[data-cover="${CSS.escape(b.id)}"]`).forEach(el=>{el.outerHTML=coverEl(b,el.className.replace(' img',''))});pumpCovers()})}}
 const RCTX={get D(){return D},ls,say,uid,yes,ymd,live,api,post,touch,link:b=>bookLink(b),today:()=>TODAY,
  newNote(title,html,folder){const n={id:uid(),kind:'note',title,folder:folder||'Notes',para:'',type:'Personal',people:'',date:TODAY,driveLink:'',tags:'book',void:'',pinned:'',text:''};BODY[n.id]=html;D.notes_index.push(n);touch('notes_index');touchNote(n.id);return n},
- done(){if(UI.view==='library')library();else if(UI.view==='today')render()}};
+ done(){ONDEV=null;if(UI.view==='library')library();else if(UI.view==='today')render()}};
 let readerLoading=null;
 async function openReader(b){if(!b)return;
  if(!live()&&!/^b\d$/.test(b.id)){say('Connect your Google Sheet in Settings first, so HQ can fetch books from Drive.');return}
@@ -1381,22 +1381,29 @@ async function addBookFile(f){
 async function checkDrive(){if(!live()){say('Connect your Google Sheet in Settings first.');return}say('Checking Drive for new books…');
  try{const j=await api({action:'sortbooks'});say(j.log&&j.log.length?j.log.length+' change'+(j.log.length>1?'s':'')+'. Refreshing the Library…':'No new books found.');if(j.log&&j.log.length)await load()}
  catch(e){say(/Unknown action/.test(e.message)?'Update the bridge script first. Then this button works.':"Couldn't check Drive: "+e.message)}}
-function library(){
- const all=D.books.filter(b=>!yes(b.void));const q=(UI.libq||'').toLowerCase();
+/* Kindle 5.20.3 library view (Dec 2026): Downloaded / In progress / Unread always in sight. "Downloaded" = the book file is
+   saved on this device (Cache API hq-books, filled by the reader), so it opens offline. ONDEV is re-read after the reader closes. */
+let ONDEV=null;
+function onDevice(){if(ONDEV||!window.caches)return;ONDEV=new Set();
+ caches.open('hq-books').then(c=>c.keys()).then(ks=>{ks.forEach(r=>{const m=/\/book\/([^/?#]+)$/.exec(r.url);if(m)ONDEV.add(decodeURIComponent(m[1]))});if(UI.view==='library'&&ONDEV.size)library()}).catch(()=>{})}
+const LIBF={dl:['Downloaded',b=>!!(ONDEV&&ONDEV.has(b.id))],prog:['In progress',b=>(Number(b.position)||0)>0&&!b.finished],unread:['Unread',b=>!((Number(b.position)||0)>0)&&!b.finished],done:['Finished',b=>!!b.finished]};
+function library(){onDevice();
+ const all=D.books.filter(b=>!yes(b.void));const q=(UI.libq||'').toLowerCase();const lf=LIBF[UI.libf]?UI.libf:'';
  const allTags=[...new Set(all.flatMap(btagsOf))].sort((x,y)=>x.localeCompare(y));if(UI.libtag&&!allTags.includes(UI.libtag))UI.libtag='';const tg=UI.libtag||'';
- const bks=all.filter(b=>(!q||(b.title+' '+b.author+' '+(b.summary||'')+' '+(b.tags||'')).toLowerCase().includes(q))&&(!tg||btagsOf(b).includes(tg)));
+ const bks=all.filter(b=>(!q||(b.title+' '+b.author+' '+(b.summary||'')+' '+(b.tags||'')).toLowerCase().includes(q))&&(!tg||btagsOf(b).includes(tg))&&(!lf||LIBF[lf][1](b)));
  const open=UI.libOpen||{};const groups={};bks.forEach(b=>{const c=LIBCATS[b.category]?b.category:'00';(groups[c]=groups[c]||[]).push(b)});
  const reading=all.filter(b=>{const p=Number(b.position)||0;return p>0&&!b.finished}).sort((x,y)=>String(y.lastRead||'').localeCompare(String(x.lastRead||'')));
  const rowB=b=>{const ex=UI.bookOpen===b.id;const rt=readTime(b.minutes);const pos=Math.round((Number(b.position)||0)*100);
-  return `<div class="brow${ex?' open':''}"><button class="bhead" data-a="bexp" data-id="${esc(b.id)}" aria-expanded="${ex}"><span data-cover="${esc(b.id)}" class="bthumb${COVERS[b.id]?' img':''}">${COVERS[b.id]?`<img src="${esc(COVERS[b.id])}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}${COVERS[b.id]?'':`<b style="background:${CATCOL[b.category]||'#3d5a4c'}">${esc(b.title.slice(0,40))}</b>`}</span><span class="btx"><span class="ttl">${esc(b.title)}</span><span class="meta">${b.format==='pdf'?'PDF · ':''}${esc(b.author||'')}${rt?' · '+rt:''}${pos?' · '+pos+'%':''}${b.finished?' · Finished':''}</span></span><span class="chev">›</span></button>${ex?bookDetail(b):''}</div>`};
+  return `<div class="brow${ex?' open':''}"><button class="bhead" data-a="bexp" data-id="${esc(b.id)}" aria-expanded="${ex}"><span data-cover="${esc(b.id)}" class="bthumb${COVERS[b.id]?' img':''}">${COVERS[b.id]?`<img src="${esc(COVERS[b.id])}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}${COVERS[b.id]?'':`<b style="background:${CATCOL[b.category]||'#3d5a4c'}">${esc(b.title.slice(0,40))}</b>`}</span><span class="btx"><span class="ttl">${esc(b.title)}</span><span class="meta">${b.format==='pdf'?'PDF · ':''}${esc(b.author||'')}${rt?' · '+rt:''}${pos?' · '+pos+'%':''}${b.finished?' · Finished':''}${btagsOf(b).length?' · '+btagsOf(b).map(t=>'#'+esc(t)).join(' '):''}</span></span><span class="chev">›</span></button>${ex?bookDetail(b):''}</div>`};
  const cats=Object.keys(groups).sort((x,y)=>(LIBCATS[x]||'zz').localeCompare(LIBCATS[y]||'zz'));
  view.innerHTML=`<h1>Library</h1><p class="sub">${all.length} books in ${CATKEYS.filter(c=>all.some(b=>b.category===c)).length} categor${CATKEYS.filter(c=>all.some(b=>b.category===c)).length===1?'y':'ies'}, the same as your Drive Library folder.</p>
  ${goalCard()}
  <input type="search" id="lib-q" class="search" placeholder="Search titles, authors, summaries" value="${esc(UI.libq||'')}" aria-label="Search the library">
+ <div class="chips" role="group" aria-label="Show"><button class="chip" data-a="libf" data-v="" aria-pressed="${!lf}">All</button>${Object.entries(LIBF).map(([k,[n,f]])=>`<button class="chip" data-a="libf" data-v="${k}" aria-pressed="${lf===k}">${n} <span class="meta">${all.filter(f).length}</span></button>`).join('')}</div>
  ${allTags.length?`<div class="chips" role="group" aria-label="Tags"><button class="chip" data-a="libtag" data-v="" aria-pressed="${!tg}">All books</button>${allTags.map(t=>`<button class="chip" data-a="libtag" data-v="${esc(t)}" aria-pressed="${tg===t}">${esc(t)} <span class="meta">${all.filter(b=>btagsOf(b).includes(t)).length}</span></button>`).join('')}</div>`:''}
- ${reading.length&&!q&&!tg?`<h2>Continue reading</h2><div class="group">${reading.map(rowB).join('')}</div>`:''}
- ${(()=>{const ps=[...new Set(all.flatMap(papersOf))].sort();if(!ps.length||q||tg)return'';return ps.map(pp=>{const k='paper:'+pp,isOpen=open[k];const list=all.filter(b=>papersOf(b).includes(pp));return `<h2 class="lcat"><button data-a="lcat" data-v="${esc(k)}" aria-expanded="${!!isOpen}"><span class="dot" style="background:#ffd60a"></span>Paper: ${esc(pp)} <span class="n">${list.length}</span><span class="chev">${isOpen?'⌄':'›'}</span></button></h2>${isOpen?`<div class="group">${list.map(rowB).join('')}</div>`:''}`}).join('')})()}
- ${cats.map(c=>{const isOpen=q||tg||open[c];return `<h2 class="lcat"><button data-a="lcat" data-v="${c}" aria-expanded="${!!isOpen}"><span class="dot" style="background:${CATCOL[c]||'#999'}"></span>${esc(LIBCATS[c]||'Other')} <span class="n">${groups[c].length}</span><span class="chev">${isOpen?'⌄':'›'}</span></button></h2>${isOpen?`<div class="group">${groups[c].sort((x,y)=>x.title.localeCompare(y.title)).map(rowB).join('')}</div>`:''}`}).join('')||'<div class="empty">No books match.</div>'}
+ ${reading.length&&!q&&!tg&&!lf?`<h2>Continue reading</h2><div class="group">${reading.map(rowB).join('')}</div>`:''}
+ ${(()=>{const ps=[...new Set(all.flatMap(papersOf))].sort();if(!ps.length||q||tg||lf)return'';return ps.map(pp=>{const k='paper:'+pp,isOpen=open[k];const list=all.filter(b=>papersOf(b).includes(pp));return `<h2 class="lcat"><button data-a="lcat" data-v="${esc(k)}" aria-expanded="${!!isOpen}"><span class="dot" style="background:#ffd60a"></span>Paper: ${esc(pp)} <span class="n">${list.length}</span><span class="chev">${isOpen?'⌄':'›'}</span></button></h2>${isOpen?`<div class="group">${list.map(rowB).join('')}</div>`:''}`}).join('')})()}
+ ${cats.map(c=>{const isOpen=q||tg||lf||open[c];return `<h2 class="lcat"><button data-a="lcat" data-v="${c}" aria-expanded="${!!isOpen}"><span class="dot" style="background:${CATCOL[c]||'#999'}"></span>${esc(LIBCATS[c]||'Other')} <span class="n">${groups[c].length}</span><span class="chev">${isOpen?'⌄':'›'}</span></button></h2>${isOpen?`<div class="group">${groups[c].sort((x,y)=>x.title.localeCompare(y.title)).map(rowB).join('')}</div>`:''}`}).join('')||(lf==='dl'?'<div class="empty">No books saved on this device yet. A book is saved here the first time you open it.</div>':'<div class="empty">No books match.</div>')}
  <h2>Add a book</h2><form class="quick" id="ab"><input type="text" id="ab-t" placeholder="Title" aria-label="Title"><input type="text" id="ab-a" placeholder="Author" aria-label="Author"><select id="ab-c" aria-label="Category">${CATKEYS.map(k=>`<option value="${k}">${esc(LIBCATS[k])}</option>`).join('')}</select><input type="text" id="ab-l" placeholder="Google Drive link (optional)" aria-label="Drive link"><button class="btn y">Add</button></form>
  <p class="samp">New EPUBs you drop anywhere in Drive are filed into these folders and listed here every hour. PDFs are listed when you put them in a Library or Papers folder. <button class="btn link" data-a="checkdrive">Check Drive now</button> · <label class="btn link" style="cursor:pointer">Add a PDF or EPUB from this device<input type="file" id="lib-add" accept="application/pdf,.pdf,application/epub+zip,.epub" hidden></label></p>`;
  const la=view.querySelector('#lib-add');if(la)la.onchange=()=>{const f=la.files&&la.files[0];la.value='';if(f)addBookFile(f)};
@@ -1404,10 +1411,10 @@ function library(){
   if(live())post({action:'patch',name:'books',id:b.id,fields:{category:b.category,updated:TODAY}}).then(()=>say('Moved to '+LIBCATS[b.category]+'. Claude moves the file in Drive to match.')).catch(e=>say("Couldn't save: "+e.message));else say('Moved on this device.');
   UI.libOpen=Object.assign(UI.libOpen||{},{[b.category]:true});saveUI();library()});
  const qi=$('#lib-q');qi.oninput=()=>{UI.libq=qi.value;saveUI();const pos=qi.selectionStart;library();const n=$('#lib-q');n.focus();n.setSelectionRange(pos,pos)};
- wantCovers(cats.filter(c=>q||tg||open[c]).flatMap(c=>groups[c]).concat(reading,all.filter(b=>papersOf(b).some(pp=>open['paper:'+pp]))).slice(0,80));
+ wantCovers(cats.filter(c=>q||tg||lf||open[c]).flatMap(c=>groups[c]).concat(reading,all.filter(b=>papersOf(b).some(pp=>open['paper:'+pp]))).slice(0,80));
  $('#ab').onsubmit=e=>{e.preventDefault();const t=$('#ab-t').value.trim();if(!t){say('Type a title first.');return}D.books.push({id:uid(),title:t,author:$('#ab-a').value.trim(),category:$('#ab-c').value,driveLink:$('#ab-l').value.trim(),position:'0',updated:TODAY});touch('books');library();say('Book added.')}}
 function bookPane(b){
- const hl=D.highlights.filter(h=>h.bookId===b.id&&!yes(h.void)&&(!h.kind||h.kind==='highlight'));
+ const hl=D.highlights.filter(h=>h.bookId===b.id&&!yes(h.void)&&(!h.kind||h.kind==='highlight'||(h.kind==='bookmark'&&h.note)));
  openPane(`<div class="detail"><div class="dhead">${back}</div><h1 style="font-size:26px">${esc(b.title)}</h1><p class="sub">${esc(b.author)}</p>
  <button class="btn y" data-a="read" data-id="${esc(b.id)}" style="margin:0 8px 16px 0">Read in HQ</button>${bookLink(b)?`<a class="btn" style="text-decoration:none;display:inline-block;margin-bottom:16px" href="${safeUrl(bookLink(b))}" target="_blank" rel="noopener">Open in Google Drive</a>`:''}
  <div class="field"><label for="bk-p">Progress: <span id="bk-v">${Math.round((Number(b.position)||0)*100)}%</span></label><input type="range" id="bk-p" min="0" max="100" value="${Math.round((Number(b.position)||0)*100)}"></div>
@@ -1792,6 +1799,7 @@ document.addEventListener('click',async e=>{
  if(a==='btags'){tagPane(find('books',id));return}
  if(a==='brecap'){recapBook(find('books',id));return}
  if(a==='libtag'){UI.libtag=v||'';saveUI();library();return}
+ if(a==='libf'){UI.libf=v||'';saveUI();library();return}
  if(a==='checkdrive'){checkDrive();return}
  if(a==='bexp'){UI.bookOpen=UI.bookOpen===id?'':id;saveUI();library();return}
  if(a==='lcat'){UI.libOpen=UI.libOpen||{};UI.libOpen[v]=!UI.libOpen[v];saveUI();library();return}

@@ -450,7 +450,7 @@ function moreSheet() {
   sheet(`${hd(esc(B.title))}
   <div class="ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" stroke="rgba(128,128,128,.25)" stroke-width="6" fill="none"/><circle cx="32" cy="32" r="26" stroke="#c6613f" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pc)}" transform="rotate(-90 32 32)"/></svg><div><b>${Math.round(g.today)} of ${S.goal} min today</b><br><small style="opacity:.7">${g.streak ? g.streak + '-day streak · ' : ''}${g.done} of ${S.yearGoal} books finished this year</small></div></div>
   ${sec('nav', 'Find your way', `<button class="rrow" data-r="toc">Contents<small>${B._toc ? B._toc.length + ' parts' : ''}</small></button><button class="rrow" data-r="search">Search book</button><button class="rrow" data-r="goto">Go to page or %</button><button class="rrow" data-r="bms">Bookmarks<small>${marks().filter(m => m.kind === 'bookmark').length}</small></button>`, true)}
-  ${sec('mine', 'Highlights &amp; study', `<button class="rrow" data-r="notes">Highlights &amp; Notes<small>${marks().filter(m => !m.kind || m.kind === 'highlight').length}</small></button><button class="rrow" data-r="cards">Study cards<small>from your highlights</small></button><button class="rrow" data-r="words">Vocabulary<small>${marks().filter(m => m.kind === 'word').length} words</small></button><button class="rrow" data-r="export">Send all notes to HQ Notes</button>`, false)}
+  ${sec('mine', 'Highlights &amp; study', `<button class="rrow" data-r="notes">Highlights &amp; Notes<small>${marks().filter(m => !m.kind || m.kind === 'highlight' || pnote(m)).length}</small></button><button class="rrow" data-r="pnote">Note on this page<small>${bmHere() && bmHere().note ? 'edit' : 'no marks on the text'}</small></button><button class="rrow" data-r="cards">Study cards<small>from your highlights</small></button><button class="rrow" data-r="words">Vocabulary<small>${marks().filter(m => m.kind === 'word').length} words</small></button><button class="rrow" data-r="export">Send all notes to HQ Notes</button>`, false)}
   ${sec('listen', 'Listen &amp; Claude', `<button class="rrow" data-r="speak">${speaking ? 'Stop reading aloud' : 'Read aloud'}</button><button class="rrow" data-r="askbook">Ask this book<small>with Claude</small></button><button class="rrow" data-r="recap">Story so far<small>recap with Claude</small></button>`, false)}
   ${sec('progress', 'Goals &amp; book', `<button class="rrow" data-r="goal">Reading goals</button><button class="rrow" data-r="finish">${B.finished ? 'Mark as still reading' : 'Mark as finished'}</button>${X.link(B) ? `<a class="rrow" style="color:inherit;text-decoration:none" href="${safeUrl(X.link(B))}" target="_blank" rel="noopener">Open file in Google Drive</a>` : ''}`, false)}`);
   watchSecs(el.querySelector('.rsheet'));
@@ -462,15 +462,25 @@ function tocSheet() {
   walk(B._toc || [], 0);
   sheet(hd('Contents') + (rows.join('') || '<p>This book has no table of contents.</p>'));
 }
+/* Page notes (Kindle Scribe update, 2 Dec 2026: sticky notes "without marking up the page"): a note for the whole page,
+   stored on that page's bookmark row (kind bookmark + note), so the Sheet needs no new column and the page is bookmarked too. */
+const pnote = m => m.kind === 'bookmark' && !!m.note;
+function pageNoteSheet() {
+  const h = bmHere();
+  const s = sheet(`${hd('Note on this page')}<p style="opacity:.7;font-size:14px;margin:0 0 8px">${esc(chapterLabel(curLoc) || (pdf ? 'Page ' + pdfPage : ''))}${chapterLabel(curLoc) || pdf ? ' · ' : ''}A note for the whole page that leaves the text unmarked. The page is bookmarked too.</p>
+  <textarea id="r-pnote" rows="5" placeholder="A sermon idea, a question, a cross-reference">${esc(h && h.note || '')}</textarea>
+  <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="rbtn y" data-r="savepnote">Save</button>${h && h.note ? '<button class="rbtn" data-r="delpnote">Remove note</button>' : ''}</div>`);
+  setTimeout(() => { const t = s.querySelector('#r-pnote'); if (t) t.focus(); }, 80);
+}
 function notesSheet() {
-  const hs = marks().filter(m => !m.kind || m.kind === 'highlight').sort((a, b) => (a.cfi || '').localeCompare(b.cfi || '', undefined, { numeric: true }));
-  sheet(`${hd('Highlights &amp; Notes')}${hs.length ? '' : '<p>Select any text, then choose a colour to highlight it.</p>'}
-  ${hs.map(h => `<button class="rrow" data-r="jump" data-v="${esc(h.cfi)}" style="display:block"><div class="rq" style="--c:${(COLS[h.colour] || COLS.y)[1]}${h.style === 'u' ? ';text-decoration:underline' : ''}">${esc(h.passage)}</div>${h.note ? `<div style="font-size:14px;margin:4px 0 0 13px">${esc(h.note)}</div>` : ''}<div style="font-size:12px;opacity:.6;margin:4px 0 0 13px">${esc(h.chapter || '')} · ${esc(h.date || '')}</div></button>`).join('')}
+  const hs = marks().filter(m => !m.kind || m.kind === 'highlight' || pnote(m)).sort((a, b) => (a.cfi || '').localeCompare(b.cfi || '', undefined, { numeric: true }));
+  sheet(`${hd('Highlights &amp; Notes')}${hs.length ? '' : '<p>Select any text, then choose a colour to highlight it, or add a note to a whole page from the ⋯ menu.</p>'}
+  ${hs.map(h => pnote(h) ? `<button class="rrow" data-r="jump" data-v="${esc(h.cfi)}" style="display:block"><div style="font-size:12px;opacity:.6">Page note</div><div style="font-size:15px;margin:2px 0 0">${esc(h.note)}</div><div style="font-size:12px;opacity:.6;margin:4px 0 0">${esc(h.chapter || '')} · ${esc(h.date || '')}</div></button>` : `<button class="rrow" data-r="jump" data-v="${esc(h.cfi)}" style="display:block"><div class="rq" style="--c:${(COLS[h.colour] || COLS.y)[1]}${h.style === 'u' ? ';text-decoration:underline' : ''}">${esc(h.passage)}</div>${h.note ? `<div style="font-size:14px;margin:4px 0 0 13px">${esc(h.note)}</div>` : ''}<div style="font-size:12px;opacity:.6;margin:4px 0 0 13px">${esc(h.chapter || '')} · ${esc(h.date || '')}</div></button>`).join('')}
   ${hs.length ? '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="rbtn y" data-r="export">Send to HQ Notes</button><button class="rbtn" data-r="copyall">Copy all</button><button class="rbtn" data-r="cards">Study cards</button></div>' : ''}`);
 }
 function bmsSheet() {
   const bs = marks().filter(m => m.kind === 'bookmark');
-  sheet(hd('Bookmarks') + (bs.map(h => `<button class="rrow" data-r="jump" data-v="${esc(h.cfi)}">${esc(h.chapter || 'Bookmark')}<small>${esc(h.passage ? h.passage.slice(0, 40) + '…' : h.date)}</small></button>`).join('') || '<p>Tap the bookmark at the top right to mark a page.</p>'));
+  sheet(hd('Bookmarks') + (bs.map(h => `<button class="rrow" data-r="jump" data-v="${esc(h.cfi)}">${esc(h.chapter || 'Bookmark')}<small>${esc(h.note ? h.note.slice(0, 50) + (h.note.length > 50 ? '…' : '') : h.passage ? h.passage.slice(0, 40) + '…' : h.date)}</small></button>`).join('') || '<p>Tap the bookmark at the top right to mark a page.</p>'));
 }
 let cardI = 0, cardFlip = false;
 function cardsSheet() {
@@ -593,10 +603,10 @@ const dictUrl = w => 'https://www.google.com/search?q=' + encodeURIComponent('de
 async function copy(t) { try { await navigator.clipboard.writeText(t); X.say('Copied.'); } catch (e) { X.say("Couldn't copy. Select the text and copy it by hand."); } }
 function askClaude(text, q) { window.open('https://claude.ai/new?q=' + encodeURIComponent(`I'm reading "${B.title}"${B.author ? ' by ' + B.author : ''}${chapterLabel(curLoc) ? ', ' + chapterLabel(curLoc) : ''}.\n\n${text ? 'Passage:\n"' + text + '"\n\n' : ''}${q || 'Explain this passage and how I could use it in teaching or preaching. Do not reveal anything from later in the book.'}`), '_blank', 'noopener'); }
 function exportNotes() {
-  const hs = marks().filter(m => !m.kind || m.kind === 'highlight').sort((a, b) => (a.cfi || '').localeCompare(b.cfi || '', undefined, { numeric: true }));
+  const hs = marks().filter(m => !m.kind || m.kind === 'highlight' || pnote(m)).sort((a, b) => (a.cfi || '').localeCompare(b.cfi || '', undefined, { numeric: true }));
   if (!hs.length) { X.say('No highlights in this book yet.'); return; }
   let html = `<h1>${esc(B.title)} – highlights</h1><p>${esc(B.author || '')} · exported ${X.today()}</p>`; let ch = null;
-  hs.forEach(h => { if (h.chapter !== ch) { ch = h.chapter; html += `<h2>${esc(ch || 'Highlights')}</h2>`; } html += `<blockquote><mark class="m-${esc(h.colour || 'y')}">${esc(h.passage)}</mark></blockquote>${h.note ? `<p>${esc(h.note)}</p>` : ''}`; });
+  hs.forEach(h => { if (h.chapter !== ch) { ch = h.chapter; html += `<h2>${esc(ch || 'Highlights')}</h2>`; } html += pnote(h) ? `<p><b>Page note:</b> ${esc(h.note)}</p>` : `<blockquote><mark class="m-${esc(h.colour || 'y')}">${esc(h.passage)}</mark></blockquote>${h.note ? `<p>${esc(h.note)}</p>` : ''}`; });
   html += `<p>#book #highlights</p>`;
   X.newNote(B.title + ' – highlights', html, '3. Resources'); X.say('Saved to HQ Notes, in 3. Resources.');
 }
@@ -754,7 +764,12 @@ async function onClick(e) {
     case 'asksug': { const a = el.querySelector('#r-ask'); if (a) a.value = v; return; }
     case 'askgo': { const a = el.querySelector('#r-ask'); if (a && a.value.trim()) { askBook(a.value); closeSheet(); } else X.say('Type a question first.'); return; }
     case 'export': closeSheet(); return exportNotes();
-    case 'copyall': return copy(marks().filter(m => !m.kind || m.kind === 'highlight').map(m => cite(m.passage) + (m.note ? '\nNote: ' + m.note : '')).join('\n\n'));
+    case 'pnote': return pageNoteSheet();
+    case 'savepnote': case 'delpnote': { const txt = r === 'delpnote' ? '' : (el.querySelector('#r-pnote').value || '').trim(); let b = bmHere();
+      if (!b && !txt) { closeSheet(); return; } if (!b) { toggleBm(); b = bmHere(); }
+      if (!b) { X.say("Couldn't find this page. Turn the page once and try again."); return; }
+      b.note = txt; b.updated = X.today(); X.touch('highlights'); closeSheet(); X.say(txt ? 'Page note saved.' : 'Page note removed. The bookmark stays.'); return; }
+    case 'copyall': return copy(marks().filter(m => !m.kind || m.kind === 'highlight' || pnote(m)).map(m => pnote(m) ? 'Page note (' + (m.chapter || '') + '): ' + m.note : cite(m.passage) + (m.note ? '\nNote: ' + m.note : '')).join('\n\n'));
     case 'goal': return goalSheet();
     case 'savegoal': S.goal = Math.max(1, Number(el.querySelector('#r-g1').value) || 10); S.yearGoal = Math.max(1, Number(el.querySelector('#r-g2').value) || 24); saveS(); X.say('Goals saved.'); return moreSheet();
     case 'finish': { const f = B.finished ? '' : X.today(); B.finished = f; X.ls.set('hq-data', X.D); if (X.live()) X.post({ action: 'patch', name: 'books', id: B.id, fields: { finished: f, updated: X.today() } }).catch(err => X.say("Couldn't save: " + err.message)); X.say(f ? 'Marked as finished. Nice work.' : 'Back in Reading now.'); return moreSheet(); }
